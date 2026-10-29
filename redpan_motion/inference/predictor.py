@@ -78,6 +78,7 @@ class REDPANPredictor:
         inference_mode: str = "sliding",
         window_weight: str = "gaussian",
         single_pass_block_sec: float = 600.0,
+        noise_seed: Optional[int] = 0,
         # Threshold post-processing (applied when postprocess=True)
         mask_threshold: float = 0.5,
         p_threshold: float = 0.3,
@@ -107,6 +108,11 @@ class REDPANPredictor:
             refine_smooth_npts: Moving-average kernel length (samples) applied
                 to the mask before trigger detection (default 10). Increase to
                 suppress noisy mask fluctuations that create spurious triggers.
+            noise_seed: Seed for the spectrum-matched noise that pads a record
+                in sliding mode and evens trace lengths in ``predict``. The
+                generator is re-seeded on every call, so the same record always
+                gives the same output. None draws from the global np.random
+                state, and the output then changes slightly from run to run.
         """
         self._last_polarity = None    # set by predict_array when model has polarity
         self.device = device or torch.device('cuda' if torch.cuda.is_available() else 'cpu')
@@ -151,6 +157,7 @@ class REDPANPredictor:
         if inference_mode not in {"sliding", "single"}:
             raise ValueError("inference_mode must be 'sliding' or 'single'")
         self.inference_mode = inference_mode
+        self.noise_seed = noise_seed
         self.window_weight = window_weight
         self.position_weights = self._make_position_weights(window_weight)
         self.single_pass_block = int(round(single_pass_block_sec / dt))
@@ -479,6 +486,13 @@ class REDPANPredictor:
         
         return tensor.to(self.device)
     
+    def _noise_rng(self) -> Optional[np.random.Generator]:
+        """A fresh generator for the padding noise of one call, or None for
+        the global np.random state."""
+        if self.noise_seed is None:
+            return None
+        return np.random.default_rng(self.noise_seed)
+
     @staticmethod
     def _build_flat_mask(
         wf_ct: np.ndarray,
@@ -727,8 +741,9 @@ class REDPANPredictor:
         refinement.
 
         Steps:
-          1. Boundary-pad the waveform with spectrum-matched noise (front) and
-             per-channel median (back), each by one model window length.
+          1. Boundary-pad the waveform by one model window length at each end
+             with spectrum-matched noise, each pad matched to its own end of
+             the record and drawn from a generator seeded by noise_seed.
           2. Overlap-add accumulation across all sliding windows.
           3. Trim padding to restore the original trace length.
           4. Single-entry refine: for each mask trigger, re-run one focused
@@ -740,19 +755,20 @@ class REDPANPredictor:
         # Pad waveform at both ends to ensure edge coverage (spectrum-matched noise)
         pad_npts = self.pred_npts
         n_channels, _ = waveform.shape
+        rng = self._noise_rng()
         padded_channels = []
         for c in range(n_channels):
             ch = waveform[c]
-            front_padded = pad_waveform_with_noise(ch, pad_npts, pad_position='front')
-            back_padded = pad_waveform_with_noise(ch, pad_npts, pad_position='back')
+            front_padded = pad_waveform_with_noise(ch, pad_npts, pad_position='front', rng=rng)
+            back_padded = pad_waveform_with_noise(ch, pad_npts, pad_position='back', rng=rng)
             pad_front = front_padded[:pad_npts]
             pad_back = back_padded[-pad_npts:]
             padded_channels.append(np.concatenate([pad_front, ch, pad_back]))
         padded_waveform = np.stack(padded_channels, axis=0)
         padded_len = padded_waveform.shape[1]
         # Pad the raw-Z polarity input identically so its windows line up 1:1.
-        z_front = pad_waveform_with_noise(z_full, pad_npts, pad_position='front')[:pad_npts]
-        z_back = pad_waveform_with_noise(z_full, pad_npts, pad_position='back')[-pad_npts:]
+        z_front = pad_waveform_with_noise(z_full, pad_npts, pad_position='front', rng=rng)[:pad_npts]
+        z_back = pad_waveform_with_noise(z_full, pad_npts, pad_position='back', rng=rng)[-pad_npts:]
         z_padded = np.concatenate([z_front, z_full, z_back])
 
         # Calculate window positions on padded waveform (as in the original RED-PAN)
@@ -1181,7 +1197,7 @@ class REDPANPredictor:
         wf = wf[:3]
 
         # Ensure equal length with noise padding
-        wf = sac_len_complement(wf, max_length=None, pad_mode='noise')
+        wf = sac_len_complement(wf, max_length=None, pad_mode='noise', rng=self._noise_rng())
 
         # Get waveform data (3, T)
         data = np.stack([tr.data.astype(np.float32) for tr in wf[:3]], axis=0)

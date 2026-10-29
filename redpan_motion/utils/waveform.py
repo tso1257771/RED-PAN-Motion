@@ -143,18 +143,21 @@ def create_cosine_weights(pred_npts: int) -> np.ndarray:
     return normalize_weights(weights).astype(np.float32)
 
 
-def sac_len_complement(wf, max_length=None, pad_mode='noise'):
+def sac_len_complement(wf, max_length=None, pad_mode='noise', rng=None):
     """
     Complement SAC data into the same length with configurable padding.
-    
+
     Args:
         wf: ObsPy Stream object
         max_length: Target length (if None, uses max trace length)
         pad_mode: Padding method for shorter traces
-            - 'noise': Spectrum-matched background noise (default)
+            - 'noise': Spectrum-matched background noise (default), matched
+              to the end of the trace it extends
             - 'repeat_last': Repeat last sample value (original behavior)
             - 'zero': Zero padding
-            
+        rng: Optional numpy Generator for the 'noise' pad. None uses the
+            global np.random state.
+
     Returns:
         Stream with all traces padded to max_length
     """
@@ -180,9 +183,9 @@ def sac_len_complement(wf, max_length=None, pad_mode='noise'):
             pad_npts = max_length - current_len
             
             if pad_mode == 'noise':
-                # Generate spectrum-matched noise for padding
-                reference_signal = find_reference_signal(trace.data)
-                pad_data = generate_matching_noise(reference_signal, pad_npts)
+                # Spectrum-matched noise, matched to the end it is joined to
+                reference_signal = find_reference_signal(trace.data[::-1])[::-1]
+                pad_data = generate_matching_noise(reference_signal, pad_npts, rng=rng)
                 trace.data = np.concatenate([trace.data, pad_data.astype(trace.data.dtype)])
             elif pad_mode == 'zero':
                 trace.data = np.concatenate([
@@ -239,25 +242,28 @@ def stream_standardize(st, data_length):
     return st
 
 
-def generate_matching_noise(reference_signal, output_length):
+def generate_matching_noise(reference_signal, output_length, rng=None):
     """
     Generate noise that matches the spectral characteristics of reference_signal.
     Uses spectral shaping to create realistic seismic background noise.
-    
+
     Args:
         reference_signal: Array of reference waveform data
         output_length: Length of output noise array
-        
+        rng: Optional numpy Generator for the white noise. None uses the
+            global np.random state.
+
     Returns:
         Noise array with matched spectral characteristics
     """
+    rng = np.random if rng is None else rng
     if len(reference_signal) < 50:
-        return np.random.normal(np.mean(reference_signal), 
-                                max(np.std(reference_signal), 1e-6), output_length)
-    
+        return rng.normal(np.mean(reference_signal),
+                          max(np.std(reference_signal), 1e-6), output_length)
+
     ref_fft = np.fft.rfft(reference_signal)
     ref_amplitude = np.abs(ref_fft)
-    white_noise = np.random.normal(0, 1, output_length)
+    white_noise = rng.normal(0, 1, output_length)
     noise_fft = np.fft.rfft(white_noise)
     
     ref_freqs = np.linspace(0, 1, len(ref_amplitude))
@@ -330,20 +336,30 @@ def find_reference_signal(wf_data, window_size=500, max_search=5000, min_unique=
     return wf_data[:window_size] if len(wf_data) >= window_size else wf_data
 
 
-def pad_waveform_with_noise(wf_data, pad_npts, pad_position='front'):
+def pad_waveform_with_noise(wf_data, pad_npts, pad_position='front', rng=None):
     """
     Pad waveform with spectrum-matched background noise.
-    
+
+    The noise is matched to the end of the record it is joined to: the first
+    non-flat samples for a front pad and the last for a back pad. A back pad
+    matched to the start leaves a step in amplitude where a record ends in
+    coda, and the model can take that step for an onset.
+
     Args:
         wf_data: Original waveform data
         pad_npts: Number of samples to pad
         pad_position: 'front' or 'back'
-        
+        rng: Optional numpy Generator for the noise. None uses the global
+            np.random state.
+
     Returns:
         Padded waveform data
     """
-    reference_signal = find_reference_signal(wf_data)
-    pad_noise = generate_matching_noise(reference_signal, pad_npts)
+    if pad_position == 'front':
+        reference_signal = find_reference_signal(wf_data)
+    else:
+        reference_signal = find_reference_signal(wf_data[::-1])[::-1]
+    pad_noise = generate_matching_noise(reference_signal, pad_npts, rng=rng)
     
     if pad_position == 'front':
         return np.concatenate([pad_noise, wf_data])
