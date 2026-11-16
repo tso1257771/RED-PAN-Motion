@@ -38,12 +38,15 @@ def iter_stead_eq(
     max_eq: int = 0,
     test_only: bool = True,
     filt: str = "bp145",
+    evids: set[str] | None = None,
 ) -> Iterable[tuple[np.ndarray, dict]]:
     df = pd.read_csv(merge_csv, low_memory=False)
     eq = df[df["trace_category"] == "earthquake_local"]
     if test_only:
         ids = _load_stead_test_ids(Path(merge_csv).parent / "test.npy")
         eq = eq[eq["trace_name"].isin(ids)]
+    if evids is not None:
+        eq = eq[eq["trace_name"].astype(str).isin(evids)]
     n = 0
     with h5py.File(merge_hdf5, "r") as hf:
         for _, row in eq.iterrows():
@@ -213,6 +216,121 @@ def iter_geonet_noise(
             ),
         )
         n += 1
+
+
+ROSE_COLS = [
+    "trace_name",
+    "trace_name_original",
+    "trace_npts",
+    "trace_sampling_rate_hz",
+    "trace_component_order",
+    "trace_p_arrival_sample",
+    "trace_s_arrival_sample",
+    "trace_p_status",
+    "trace_s_status",
+    "split",
+]
+
+
+def rose_records(rose_root: Path, split: str = "test") -> pd.DataFrame:
+    """Earthquake traces of a RoSE split that have both a P and an S label, in file order.
+
+    Reads the released SeisBench files (``chunks``, ``metadata<chunk>.csv``) of
+    10.5281/zenodo.23681945. The noise chunks (``noise<year>``) belong to no split and are skipped.
+    Adds ``chunk`` and ``evid``: ``trace_name_original`` (``<year>_<event>_<NET.STA.LOC.CH>``), or
+    ``trace_name`` for a trace stored under its own name, whose ``trace_name_original`` is empty.
+    ``trace_p_status`` and ``trace_s_status`` say whether a label is an analyst pick (``manual``) or
+    was set by the RED-PAN 60 s release of 2024 (``repick``). The released test split has 27,309
+    such traces from 2,950 events; the 96 test traces whose P label lies outside the trace all lack
+    the S label, so none is among them.
+    """
+    root = Path(rose_root)
+    if not (root / "chunks").is_file():
+        raise FileNotFoundError(f"{root / 'chunks'} not found; check config key rose_root")
+    chunks = [c for c in (root / "chunks").read_text().split() if not c.startswith("noise")]
+    parts = []
+    for c in chunks:
+        md = pd.read_csv(root / f"metadata{c}.csv", usecols=ROSE_COLS, low_memory=False)
+        md = md[
+            (md["split"] == split)
+            & md.trace_p_arrival_sample.notna()
+            & md.trace_s_arrival_sample.notna()
+        ]
+        parts.append(md.assign(chunk=c))
+    df = pd.concat(parts, ignore_index=True)
+    df["evid"] = df.trace_name_original.fillna(df.trace_name).astype(str)
+    return df
+
+
+def _seisbench_trace(h5, name: str) -> np.ndarray:
+    """Samples ``(channels, T)`` of one SeisBench trace: ``bucket<k>$<row>,:<c>,:<n>`` or a dataset
+    stored under the trace's own name."""
+    if "$" not in name:
+        return h5["data"][name][()]
+    bucket, loc = name.split("$")
+    idx = []
+    for part in loc.split(","):
+        if ":" in part:
+            a, b = part.split(":")
+            idx.append(slice(int(a) if a else None, int(b) if b else None))
+        else:
+            idx.append(int(part))
+    return h5["data"][bucket][tuple(idx)]
+
+
+def iter_rose_eq(
+    rose_root: Path,
+    max_eq: int = 0,
+    filt: str = "bp145",
+    split: str = "test",
+    evids: set[str] | None = None,
+) -> Iterable[tuple[np.ndarray, dict]]:
+    """Whole RoSE traces with both labels (``rose_records``), reordered from the released Z, N, E to
+    E, N, Z. ``evids`` keeps only the records named. A trace that is not 100 Hz, has no three
+    channels, has labels outside the trace or holds a non-finite sample is skipped and counted in a
+    warning (122 BH traces of the released test split end in +-inf, which any normalization turns
+    into NaN)."""
+    df = rose_records(rose_root, split)
+    if evids is not None:
+        df = df[df.evid.isin(evids)]
+    n = n_skip = 0
+    for chunk, rows in df.groupby("chunk", sort=False):
+        with h5py.File(Path(rose_root) / f"waveforms{chunk}.hdf5", "r") as h5:
+            for row in rows.itertuples(index=False):
+                if max_eq and n >= max_eq:
+                    break
+                wf = _seisbench_trace(h5, row.trace_name)
+                order = str(row.trace_component_order)
+                p, s = int(row.trace_p_arrival_sample), int(row.trace_s_arrival_sample)
+                if (
+                    float(row.trace_sampling_rate_hz) != 1.0 / DT
+                    or sorted(order) != sorted("ENZ")
+                    or wf.shape[0] != 3
+                    or not (0 <= p < s < wf.shape[1])
+                    or not np.isfinite(wf).all()
+                ):
+                    n_skip += 1
+                    continue
+                wf = wf[[order.index(c) for c in "ENZ"]].T.astype(np.float32)  # (T, 3) E, N, Z
+                yield (
+                    preprocess_array(wf, filt=filt),
+                    dict(
+                        evid=row.evid,
+                        label_type="earthquake",
+                        labelP_sec=p * DT,
+                        labelS_sec=s * DT,
+                        polarity_label="",
+                    ),
+                )
+                n += 1
+        if max_eq and n >= max_eq:
+            break
+    if n_skip:
+        log.warning(
+            "RoSE: skipped %d of %d traces (sampling rate, channels, labels or non-finite samples)",
+            n_skip,
+            len(df),
+        )
 
 
 def _parse_arrival(s) -> list:

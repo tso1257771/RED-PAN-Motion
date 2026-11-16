@@ -1,2 +1,4 @@
 results/
 config.yaml
+# small tracked summary results of the polarity benchmark (its caches are in outputs/)
+!polarity_position/results/

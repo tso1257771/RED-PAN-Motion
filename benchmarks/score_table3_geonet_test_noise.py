@@ -24,7 +24,8 @@ import numpy as np
 import pandas as pd
 
 from rpm_bench import config
-from rpm_bench.results import SHARED_SETS, native_csv, static_csv, stead_heldout, write_json
+from rpm_bench.results import STATIC_SHARED_SETS as SHARED_SETS  # the first submission's six
+from rpm_bench.results import native_csv, static_csv, stead_heldout, write_json
 from score_table3 import COLS, REDPAN_FAMILY, joint, pt
 
 MODELS = [

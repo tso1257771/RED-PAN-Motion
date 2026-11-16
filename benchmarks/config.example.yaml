@@ -14,6 +14,8 @@ paths:
   # GeoNet 2013-2014 holdout (build_geonet_holdout.py) and the GeoNet benchmark dataset it is built from
   geonet_holdout_root: "{data_root}/GeoNet_benchmark_test"
   geonet_source_root: "{data_root}/GeoNet_benchmark"
+  # released RoSE files in SeisBench format (chunks, metadata<chunk>.csv, waveforms<chunk>.hdf5)
+  rose_root: "{data_root}/RoSE"
   # SeisBench CEED cache and the 99,998-trace CEED test list (Table V)
   ceed_cache: "{data_root}/seisbench_cache/datasets/ceed"
   ceed_test_ids: "{data_root}/ceed_test_ids_100k.npy"
@@ -21,3 +23,7 @@ paths:
   eew_root: "{data_root}/TW_EEW"
   # RED-PAN 2022 paper model converted to PyTorch (README, "RED-PAN 2022 model")
   redpan_paper_ckpt: "{data_root}/checkpoints/redpan_60s_paper/best.pt"
+  # Released weights of the two first-motion classifiers (polarity_position/run_short.py)
+  ross_json: "{data_root}/polarity_baselines/ross/model_fm.json"
+  ross_h5: "{data_root}/polarity_baselines/ross/model_fm_best.hdf5"
+  ditingmotion_h5: "{data_root}/polarity_baselines/DiTingMotionJul.hdf5"

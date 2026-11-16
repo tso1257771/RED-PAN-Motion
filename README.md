@@ -217,8 +217,11 @@ documents the full schema for each dataset.
 
 `benchmarks/` builds the 90 s test archives from the public datasets and reproduces
 the evaluation tables and figures of the RED-PAN-Motion paper. Its README maps each
-table to the commands that produce it and lists the data each command needs.
-`scripts/benchmarks/device/` holds the on-device measurements.
+table to the commands that produce it and lists the data each command needs. The
+PhaseNet+ rows come from runners that are not part of this repository; the scorers
+read any such model from its result files (`benchmarks/rpm_bench/extra.py`).
+`scripts/benchmarks/device/` holds the scripts that measure latency, energy and
+memory on edge hardware.
 
 ## Tests
 

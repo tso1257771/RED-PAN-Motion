@@ -1,6 +1,6 @@
 """The native pick rule (rpm_bench/picks.py), the pick F1 and ``score_table3.py --pick-f1``.
 
-    cd benchmarks && python -m pytest -q tests/test_picks.py
+cd benchmarks && python -m pytest -q tests/test_picks.py
 """
 
 from __future__ import annotations
@@ -10,10 +10,10 @@ import json
 import numpy as np
 import pandas as pd
 import pytest
+import torch
 from rpm_bench import native
 from rpm_bench.constants import DT, SENTINEL
-from rpm_bench.picks import best_peak_near, pick_f1, record_picks
-
+from rpm_bench.picks import best_peak_near, detection_peak, pick_f1, record_picks
 from test_smoke import make_tree, run
 
 
@@ -61,6 +61,32 @@ def test_record_picks_noise_takes_the_highest_peak():
     assert r["S_pick_prob"] == 0.0 and np.isnan(r["P_residual_sec"])
 
 
+def test_edge_rule_ignores_peaks_at_the_record_ends():
+    # an artifact peak at 0.3 s that decays slowly, and a real noise peak at 30 s
+    x = np.arange(6000)
+    p = (0.9 * np.exp(-np.abs(x - 30) / 150.0)).astype(np.float32) + bump(6000, 3000, 0.25)
+    info = dict(evid="n", label_type="noise", labelP_sec=SENTINEL, labelS_sec=SENTINEL)
+    r = record_picks(info, p, np.zeros(6000, np.float32), edge_sec=2.0)
+    # the decaying tail at 2 s (0.29) is not a peak of the inner segment: the real peak is scored
+    assert r["P_pick_sec"] == pytest.approx(30.0)
+    assert r["P_pick_prob"] == pytest.approx(0.25, abs=1e-3)
+    assert r["P_pick_prob_all"] == pytest.approx(0.9, abs=1e-6)  # the whole-record search
+    assert r["edge_sec"] == 2.0 and r["record_sec"] == pytest.approx(60.0)
+    assert "P_pick_prob_all" not in record_picks(info, p, p)  # no edge: the old schema plus length
+    # a label near the start: the pick is found only when it lies outside the edge
+    eq = dict(evid="e", label_type="earthquake", labelP_sec=2.4, labelS_sec=-999.0)
+    assert record_picks(eq, bump(6000, 240, 0.5), p, edge_sec=2.0)["P_pick_prob"] > 0.49
+    assert record_picks(eq, bump(6000, 195, 0.5), p, edge_sec=2.0)["P_pick_prob"] == 0.0
+
+
+def test_detection_peak_inner_segment():
+    det = np.r_[np.linspace(0, 0.8, 50), np.linspace(0.8, 0.1, 250), np.full(5700, 0.1)]
+    det[3000:3050] = 0.4
+    assert detection_peak(det, 0.0)[0] == pytest.approx(0.8)  # whole record: the start
+    assert detection_peak(det, 2.0)[0] == pytest.approx(0.4)  # inner segment: the real one
+    assert detection_peak(np.full(1000, 0.05), 2.0) == (pytest.approx(0.05), 0)
+
+
 def test_pick_f1_counts():
     eq = pd.DataFrame(
         dict(
@@ -89,7 +115,7 @@ def test_score_table3_pick_f1(tmp_path):
         pk = d[m]["pick_f1"]
         assert {"macro_P", "macro_S"} <= set(pk)
         assert 0.0 <= pk["geonet"]["P"]["f1"] <= 1.0
-    assert d["edge"]["pick_f1"]["crew"]["P"]["n_noise"] == 0  # the static CREW run has no noise
+    assert d["edge"]["pick_f1"]["crew"]["P"]["n_noise"] == 0  # CREW has no noise records
     # GeoNet noise: the test split by default, the holdout's noise with --geonet-noise holdout
     assert d["edge"]["pick_f1"]["geonet"]["P"]["n_noise"] == 5
     out2 = tmp_path / "t3h.json"

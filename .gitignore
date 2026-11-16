@@ -59,3 +59,6 @@ redpan_motion/checkpoints/**/*.log
 redpan_motion/checkpoints/*/epoch_*/
 redpan_motion/checkpoints/**/epoch_*.pt
 redpan_motion/checkpoints/**/best_total.pt
+
+# Local declarations of models run by programs outside this repository (benchmarks/rpm_bench/extra.py)
+/benchmarks/extra_models.py

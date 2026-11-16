@@ -18,12 +18,15 @@ Writes, in ``<results_root>/noise/<model>/``:
   noisefp_triggers_<POOL>.csv  one row per mask trigger (smoothed mask, onset 0.1, the same recipe as
                                run_static.py): mask_peak, mask_mean, inside_max_P, inside_max_S
 
-Input: the model's filter (hp1 for the 90 s models, bp145 for RED-PAN) applied zero-phase to the record,
-then a per-channel z-score. The 60 s RED-PAN reads the first 6,000 samples of a pool record, or
-samples 3000:9000 (the original 60 s trace) of the STEAD test noise.
-This differs from run_static.py on purpose (it is the manuscript's noise run): no demean or 5%
-Tukey taper before the filter, and the z-score divides by ``std`` where ``std > 1e-8`` (else by 1)
-instead of by ``std + 1e-10``. No random padding is involved, so a re-run is deterministic.
+Input (``--preprocess static``, the default): the record the model reads is demeaned, tapered (5%
+Tukey) and filtered zero-phase with the model's filter (hp1 for the 90 s models, bp145 for RED-PAN),
+then z-scored per channel, exactly as run_static.py treats its earthquake records
+(``rpm_bench.static.preprocess_array`` and ``per_channel_norm``). The 60 s RED-PAN reads the first
+6,000 samples of a pool record, or samples 3000:9000 (the original 60 s trace) of the STEAD test
+noise. ``--preprocess legacy`` reproduces the first submission's noise run: no demean or taper
+before the filter, and a z-score that divides by ``std`` where ``std > 1e-8`` (else by 1). Both rows
+give ``record_sec``, the seconds of noise the model read. No random padding is involved, so a
+re-run is deterministic.
 
 Example:
     python run_noise.py --model edge --pool TW_test
@@ -43,7 +46,7 @@ import torch
 from obspy.signal.trigger import trigger_onset
 from rpm_bench import config, models
 from rpm_bench.constants import DT, SENTINEL
-from rpm_bench.static import extract_triggers
+from rpm_bench.static import extract_triggers, per_channel_norm, preprocess_array
 from scipy.signal import butter, find_peaks, sosfiltfilt
 
 POOLS = ("STEAD_test", "GeoNet_test", "INSTANCE_test", "RockNet_test", "TW_test", "STEAD_val")
@@ -82,6 +85,16 @@ def apply_filter(wfs, filt):
     else:
         raise ValueError(filt)
     return sosfiltfilt(sos, wfs, axis=2).astype(np.float32)
+
+
+def model_input(win: np.ndarray, filt: str, preprocess: str) -> np.ndarray:
+    """Picker and detector input (B, 3, T) of the raw records ``win`` (B, 3, T)."""
+    if preprocess == "legacy":
+        x = apply_filter(win, filt)
+        sd = x.std(axis=2, keepdims=True)
+        return (x - x.mean(axis=2, keepdims=True)) / np.where(sd > 1e-8, sd, 1.0)
+    x = np.stack([preprocess_array(w.T, filt=filt).T for w in win])
+    return per_channel_norm(x)
 
 
 def build_trigger_rows(idx: int, cat: str, mask_arr, p_arr, s_arr) -> list:
@@ -159,6 +172,13 @@ def main():
         default=0,
         help="cap on noise records (0 = all)",
     )
+    p.add_argument(
+        "--preprocess",
+        choices=["static", "legacy"],
+        default="static",
+        help="static: demean, taper, filter and z-score as run_static.py (default); legacy: the "
+        "first submission's filter and z-score without demean or taper",
+    )
     p.add_argument("--batch-size", type=int, default=64, help="records per forward pass")
     p.add_argument(
         "--peak-min", type=float, default=0.01, help="min peak height kept in the per-record CSV"
@@ -209,20 +229,19 @@ def main():
         top = find_noise_group(h5)
         key = f"{top}/{split}/waveforms" if top else f"{split}/waveforms"
         logging.info(
-            "model=%s pool=%s (%d records) filter=%s key=%s",
+            "model=%s pool=%s (%d records) filter=%s preprocess=%s key=%s",
             args.model,
             args.pool,
             len(df),
             filt,
+            args.preprocess,
             key,
         )
         for b in range(0, len(meta), args.batch_size):
             batch = meta[b : b + args.batch_size]
             wfs = np.stack([_channels_first(h5[key][m["idx"]]).astype(np.float32) for m in batch])
             win = wfs[:, :, crop60 : crop60 + REDPAN60S_CROP] if is60 else wfs
-            x = apply_filter(win, filt)
-            sd = x.std(axis=2, keepdims=True)
-            x = (x - x.mean(axis=2, keepdims=True)) / np.where(sd > 1e-8, sd, 1.0)
+            x = model_input(win, filt, args.preprocess)
             x_t = torch.from_numpy(x).to(args.device).float()
             with torch.no_grad():
                 if use_zraw:
@@ -264,6 +283,8 @@ def main():
                         "det_mean": float(D.mean()),
                         "n_det_triggers": len(trigs),
                         "det_trigger_max": det_trig_max,
+                        "record_sec": win.shape[2] * DT,
+                        "preprocess": args.preprocess,
                     }
                 )
                 trig_rows.extend(build_trigger_rows(m["idx"], m["cat"], D, P, S))

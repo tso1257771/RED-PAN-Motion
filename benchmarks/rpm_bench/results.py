@@ -26,7 +26,10 @@ HELDOUT_SETS = (
     "stead_h5",
     "tw",
 )  # Table IV, II-E
-SHARED_SETS = ("stead", "geonet", "crew", "tw", "instance", "romplus")  # Table III, Fig. 3
+SHARED_SETS = ("stead", "geonet", "crew", "tw", "instance", "rose")  # Table III, Fig. 3
+# the first submission's Table III and Fig. 3 (``--protocol static``): the 90 s ROMPLUS test windows
+# in place of the RoSE test traces
+STATIC_SHARED_SETS = SHARED_SETS[:-1] + ("romplus",)
 NAME = {
     "ceed_nc": "CEED-NC",
     "ceed_sc": "CEED-SC",
@@ -35,10 +38,16 @@ NAME = {
     "geonet_val": "GeoNet",
     "instance": "INSTANCE",
     "romplus": "ROMPLUS",
+    "rose": "RoSE",
     "stead": "STEAD",
     "stead_h5": "STEAD",
     "tw": "TW",
 }
+
+
+def shared_sets(protocol: str = "native") -> tuple[str, ...]:
+    """The six datasets of Table III and Fig. 3 under ``protocol`` (native or static)."""
+    return STATIC_SHARED_SETS if protocol == "static" else SHARED_SETS
 
 
 def static_csv(cfg: dict, model: str, dataset: str) -> Path:
@@ -86,6 +95,70 @@ def stead_heldout(cfg: dict):
     clean = {str(x) for x in t if str(x).endswith("_EV") and str(x)[:-3] not in seen}
     noise = {str(x) for x in t if not str(x).endswith("_EV")}
     return clean, noise
+
+
+def rose_manual_evids(cfg: dict) -> set[str]:
+    """The RoSE test records (both labels) whose P and S labels are both analyst picks
+    (``trace_p_status`` and ``trace_s_status`` "manual"; 9,611 of 27,309). The other labels were set
+    by the RED-PAN 60 s release of 2024, so a RED-PAN model is partly scored against its own picks
+    on the full set (``score_table3.py --rose-labels manual``)."""
+    from .datasets import rose_records
+
+    df = rose_records(cfg["rose_root"])
+    return set(df.evid[(df.trace_p_status == "manual") & (df.trace_s_status == "manual")])
+
+
+EXCLUDE_LIST_GLOB = "*_test_exclude.csv"
+
+
+def exclusion_files(paths) -> list[Path]:
+    """The exclusion lists named by ``paths``: files as given, a directory for its
+    ``*_test_exclude.csv`` files (sorted); a missing path or an empty directory is an error."""
+    files: list[Path] = []
+    for p in map(Path, paths):
+        if p.is_dir():
+            found = sorted(p.glob(EXCLUDE_LIST_GLOB))
+            if not found:
+                raise FileNotFoundError(f"no {EXCLUDE_LIST_GLOB} in {p}")
+            files.extend(found)
+        elif p.is_file():
+            files.append(p)
+        else:
+            raise FileNotFoundError(p)
+    return files
+
+
+def read_exclusions(paths, via_ceed_sc_mosaic: str = "drop") -> dict[str, set[str]]:
+    """{dataset: names of the records to drop} from the exclusion lists ``paths``
+    (``exclusion_files``).
+
+    A list is a CSV with the columns ``evid, label_type, native_csv, reason,
+    via_ceed_sc_mosaic_only``, where ``native_csv`` names the dataset (the benchmark PC's
+    ``<dataset>_test_exclude.csv``: every test record whose event is in the training or validation
+    data of the 90 s models; ``<dataset>_test_shared_recordings.csv``: only the records whose own
+    recording is), or with ``row, trace_name, reason, via_ceed_sc_mosaic_only`` (the CEED polarity
+    records, returned under ``ceed_polarity`` by ``trace_name``). A record flagged
+    ``via_ceed_sc_mosaic_only`` is in training only if the CEED_SC MOSAIC windows were;
+    ``via_ceed_sc_mosaic="keep"`` leaves those records in."""
+    import pandas as pd
+
+    if via_ceed_sc_mosaic not in ("drop", "keep"):
+        raise ValueError(f"via_ceed_sc_mosaic: 'drop' or 'keep', not {via_ceed_sc_mosaic!r}")
+    out: dict[str, set[str]] = {}
+    for f in exclusion_files(paths):
+        d = pd.read_csv(f, dtype=str, keep_default_na=False)
+        if {"evid", "native_csv"} <= set(d.columns):
+            key, name = d.native_csv, d.evid
+        elif "trace_name" in d.columns:
+            key, name = pd.Series("ceed_polarity", index=d.index, dtype=str), d.trace_name
+        else:
+            raise ValueError(f"{f}: not an exclusion list (no evid + native_csv or trace_name)")
+        if via_ceed_sc_mosaic == "keep" and "via_ceed_sc_mosaic_only" in d.columns:
+            keep = d.via_ceed_sc_mosaic_only.astype(int) == 0
+            key, name = key[keep], name[keep]
+        for ds, n in zip(key, name):
+            out.setdefault(ds, set()).add(n)
+    return out
 
 
 def write_json(path: Path, obj) -> None:

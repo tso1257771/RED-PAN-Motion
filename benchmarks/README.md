@@ -1,10 +1,17 @@
 # Benchmark harness for the RED-PAN-Motion manuscript
 
-This folder holds the code that produces the evaluation numbers of the manuscript (Tables II–V,
-Fig. 3, Section II-E, the streaming replay and the INT8 check) from the 90 s HDF5 archives and the
-other test sets listed under [Data](#data). Every scorer was run on the archived outputs of the
-manuscript runs and reproduces the published values exactly; every runner was checked against the
-archived per-record outputs (see [Verification](#verification)).
+This folder holds the code that produces the evaluation numbers of the manuscript from the 90 s
+HDF5 archives and the other test sets listed under [Data](#data): Table II (the eight test sets),
+Table III (the comparison with pretrained PhaseNet and EQTransformer), Table IV (first-motion
+polarity at shifted P positions, `polarity_position/`), Table VI (the streaming replay), Fig. 3,
+Section II-E and the INT8 check. Table V (latency and energy on the Jetson) comes from
+`scripts/benchmarks/device/` of the repository.
+
+The defaults follow the revised protocol ([Revision protocol](#revision-protocol)). The options
+that reproduce the first submission are listed under
+[First submission](#reproducing-the-first-submission); with them, every scorer reproduced the
+published values exactly on the archived outputs, and every runner was checked against the archived
+per-record outputs ([Verification](#verification)).
 
 ## Setup
 
@@ -13,7 +20,7 @@ pip install -e ..                       # the redpan_motion package (repository 
 pip install -r requirements.txt         # pinned versions (Python 3.10-3.12)
 cp config.example.yaml config.yaml      # then edit the data locations
 export RPM_BENCH_CONFIG=$PWD/config.yaml
-python -m pytest -q tests/              # 43 tests, synthetic data only, 1.5-2 min
+python -m pytest -q tests/              # synthetic data only, about 1 min
 ```
 
 Run every command from `benchmarks/`: the entry points import `rpm_bench` from there (no
@@ -39,23 +46,137 @@ there) enters the benchmark. The synthetic tests also pass with Python 3.14, num
 Model keys: `edge` (Edge-RED-PAN-Motion, shipped checkpoint `edge_rp90`), `rpm` (RED-PAN-Motion,
 shipped `redpan_motion`), `redpan` (RED-PAN, the 2022 paper model; see
 [RED-PAN 2022 model](#red-pan-2022-model)), `redpan_240107` (shipped `redpan_60s`, used only for the
-package's S-P table). Baselines: `phasenet_stead`, `phasenet_instance`, `eqt_stead`, `eqt_instance`.
+package's S-P table). Baselines: `phasenet_stead`, `phasenet_instance`, `eqt_stead` and
+`eqt_instance`.
+
+## Models run elsewhere
+
+The scorers read every model from its per-record result files, so a model that another program
+runs is scored with the same rules. Write its rows to `<results_root>/native/<key>/<dataset>.csv`
+with the columns of `run_native.py`, and declare the key in a Python module: the one named by the
+environment variable `RPM_BENCH_EXTRA_MODELS` (a `.py` file or a module on the import path), or
+else `extra_models.py` in this folder when it exists (ignored by git). `rpm_bench/extra.py` lists
+what the module may define: the keys added to the default model lists of `score_table3.py` and
+`score_fig3.py`, their display names, location defaults for the configuration, and dense
+polarity models for `polarity_position/`. Without such a module, every default is the set of
+models run here. The
+PhaseNet+ rows of the manuscript (Table III, Fig. 3 and Table IV) come from runners that are not
+part of this repository. They use the authors' EQNet code and released weights.
+
+## Revision protocol
+
+Changes from the first submission, all of them defaults:
+
+- **One protocol for Table III and Fig. 3.** Every model, the RED-PAN models included, reads each
+  whole record in windows of its own length that slide with the scheme of its release
+  (`run_native.py`, `rpm_bench/native.py`): the SeisBench baselines with the `annotate` arguments
+  of their weights (PhaseNet: windows of 3001 samples every 1501, 250 samples blinded at each
+  window end, overlaps averaged; EQTransformer: 6000 every 3000, 500 blinded, overlaps by their
+  maximum), the RED-PAN models with the release predictor's sliding mode (windows every 10 s,
+  Gaussian position weights, no noise padding). The last window is aligned to the record end. A
+  window end is blinded where another window covers it; at the two ends of a record none does, so
+  they keep the unblinded prediction of the window that reads them, as the SeisBench benchmark
+  scores a record of the window length (`annotate` returns nothing there; a 60 s STEAD record is
+  one EQTransformer window, and 17% of the held-out P arrivals lie in its first 5 s).
+  Every model sees the same samples
+  of each record, and the scorers keep only the records that every scored model read. The first
+  submission scored the RED-PAN models from one window with the labeled P at 10%, and the revision
+  runs before 2026-10-30 slid every model at a 50% overlap with a plain average and no blinding,
+  which understates a model whose label lies at a window edge of that grid (most RoSE P labels, at
+  30.0 s).
+- **Record edges.** Picks and detections are not searched within 2 s of a record's start or end
+  (`EDGE_SEC`, `--edge-sec`), for every model. On tapered STEAD noise the INSTANCE-trained PhaseNet
+  and EQTransformer put a P peak above 0.3 in the first second of most records; the earliest STEAD
+  P label is at 2.38 s. The rows keep the values of a search over the whole record
+  (`P_pick_prob_all`, `S_pick_prob_all`, `mask_peak_all`), and Table III reports the noise false
+  positives of that search as `fp_whole_record`.
+- **Every record.** PhaseNet-S and EQT-S run on all STEAD and TW earthquakes (no `--max-eq 30000`).
+- **Test records in training (`--exclude`).** The 90 s archive builder splits each category with
+  its own hash salt, so a TW or STEAD singleEQ test event can be in the train or val split of the
+  Ponly or MOSAIC archives the 90 s models trained on. The benchmark PC's lists (`overlap/`,
+  2026-10-29) name them: `<dataset>_test_exclude.csv`, every test record whose event is in the
+  training or validation data (121,855 of the 245,741 TW and 3,464 of the 16,301 STEAD
+  earthquakes; none of INSTANCE, GeoNet, CREW or the noise pools), `<dataset>_test_shared_recordings.csv`,
+  only the records whose own recording is, and `ceed_polarity_test_exclude.csv`, 6,868 of the
+  38,226 CEED polarity records, or 18,353 counting the CEED_SC MOSAIC windows (flag
+  `via_ceed_sc_mosaic_only`), whose use in the RED-PAN-Motion training is not settled: the shipped
+  config describes them as sampled, the loader's row whitelist drops them, and the training log is
+  not at hand. The `polarity` column of the CEED_NC and CEED_SC MOSAIC metadata is empty in every
+  row (`input_h5_90sec_v3`, read on the PC 2026-11-01), and the loader gives an unlabeled row a
+  zero polarity loss window, so the mosaic windows trained the picker and detector but not the
+  polarity output. The manuscript therefore scores polarity on all 38,226 records and the list is
+  kept for reference. `score_table3.py`, `score_fig3.py`, `score_table5.py`, `polarity_position/score.py`
+  and `score_at_pick.py` take `--exclude LIST...` (files, or a directory for its
+  `*_test_exclude.csv`; `rpm_bench.results.read_exclusions`) and drop the listed records from every
+  model before the common-record intersection and the bootstrap, reporting the counts;
+  `--via-ceed-sc-mosaic keep` leaves the flagged CEED records in.
+- **RoSE test traces.** The RoSE column reads the released RoSE test split (`rose_root`,
+  `--dataset rose`): the 27,187 whole earthquake traces with both a P and an S label and finite
+  samples (45–178 s, 2,950 events). 122 further test traces, all BH channels, hold a non-finite
+  value in their last sample; the loader skips every trace with a non-finite sample and logs the
+  count. The first submission scored 15,178 ROMPLUS windows of 90 s that the archive
+  builder cut from the same test split (2,894 events; `--dataset romplus`); the
+  `--protocol static` scorers keep them. 40.5% of the RoSE phase labels are picks of the RED-PAN
+  60 s release of 2024, so the Table III column and Fig. 3 of the revision score only the 9,569
+  traces whose P and S labels are both analyst picks (2,683 events; `score_table3.py` and
+  `score_fig3.py --rose-labels manual`), and the text gives the scores on all 27,187.
+- **Channel order of the SeisBench baselines.** PhaseNet and EQTransformer read the channels in the
+  order of their weights (`component_order` Z, N, E for the STEAD and INSTANCE weights). The first
+  submission passed them the records' E, N, Z order, so the input slot trained on the vertical
+  component read the east component (`run_native.py --legacy-channel-order` reproduces it).
+- **Rates and intervals.** The scorers report recall, false positives per hour of noise and, by
+  default, bootstrap 95% intervals (`rpm_bench/stats.py`): earthquake records are resampled by
+  event, noise records one by one, with the same draws for every model, so the interval of a
+  difference between two models is paired. `build_event_maps.py` writes the events of the STEAD,
+  GeoNet and CREW records, whose names do not contain the event.
+- **Pooled noise preprocessing.** `run_noise.py` demeans, tapers, filters and z-scores each noise
+  record as `run_static.py` does its earthquake records (`--preprocess static`). The first
+  submission filtered without demean or taper, which leaves filter transients at the record ends
+  and lowers the model's sensitivity elsewhere in the record. `score_table2.py` also reports the
+  false positives per hour of the recorded noise alone (`real_noise`): the 90 s models read each
+  60 s STEAD test-noise trace after 30 s of spectrum-matched padding, which the hours of
+  `noise_hours` include.
+- **Repeatable runs.** `run_native.py --seed` (default 0) seeds the fill of the GeoNet holdout's
+  tapered noise edges; `run_static.py --seed 0` seeds the window padding.
+- **Streaming replay.** `score_streaming.py` also reports every model on the same noise span
+  (windows ending at least 90 s after the record start), at one fixed operating point, and with
+  predictions updated only as often as one Jetson core allows, with the computation latency added
+  to the delay. At these points a detected record is scored at its earliest report, the first
+  window that satisfies the thresholds; the first submission took the window with the smallest
+  delay, which can be a later window when the pick moves. The revision outputs also give the
+  report time after the catalog P (`report_after_p`), the false triggers with the picks of one
+  record within 0.5 s of each other counted once (`fp_merged`), and the fire-ASAP search with mask
+  thresholds up to 0.99 (`asap_wide_grid`), since the best F1 lies at the grid's largest mask
+  threshold, 0.8. The first submission's grid outputs are kept unchanged.
+- **Polarity at shifted P positions** (Table IV, `polarity_position/`): the score of every model on
+  a subset of the records (`score.py --query`, for example without the Northern California records
+  from before 2023), and Ross et al. and
+  DiTingMotion read at Edge-RED-PAN-Motion's own P picks (`run_short.py --p-from-cache`,
+  `score_at_pick.py`).
 
 ## Commands per table and figure
 
-`M` = each of `edge rpm redpan`. Runners write to `results/` (layout below); scorers read from it.
+`M` = each of `edge rpm redpan`; `B` = each of `phasenet_stead phasenet_instance eqt_stead
+eqt_instance`. Runners write to `results/` (layout below); scorers read from it. The STEAD
+earthquakes of Table III are the 16,301 test.npy records outside the 90 s training and validation
+splits, from 13,964 events; write their trace names (not event ids, despite the file name) once with
+
+```bash
+python -c "from rpm_bench import config, results as r; c = config.load(); \
+open('stead_heldout_evids.txt', 'w').write('\n'.join(sorted(r.stead_heldout(c)[0])))"
+```
 
 | Output | Runs (once per model / dataset) | Scorer |
 |---|---|---|
-| **Table II** (8 test sets, single trigger, pooled noise) and the detector-trigger count | `run_static.py --model M --dataset D` for D in `ceed_nc ceed_sc crew geonet instance romplus stead_h5 tw` (GeoNet: the 2013–2014 holdout earthquakes); `run_noise.py --model M --pool P` for P in `STEAD_test GeoNet_test INSTANCE_test RockNet_test TW_test` | `score_table2.py` |
-| **Table III** (6 shared sets, threshold 0.3; GeoNet noise = the GeoNet test split) | `run_static.py --model M --dataset D` for D in `stead geonet crew tw instance romplus stead_noise_test` and `run_static_noise.py --model M --pool GeoNet`; `run_native.py --model B --dataset D` for B in the four baselines and D in `stead geonet geonet_noise_test crew tw instance romplus` (`--max-eq 30000` for `phasenet_stead`/`eqt_stead` on `stead` and `tw`, as published) | `score_table3.py` (`--geonet-noise holdout` for the first submission's GeoNet noise; `score_table3_geonet_test_noise.py` prints both) |
-| Table III P and S pick F1 (no detection gate, all seven configurations) | the Table III runs, with `--picks` added to the `run_static.py` and `run_static_noise.py` runs of the RED-PAN models (`--evids` limits `stead` to the 16,301 held-out earthquakes) | `score_table3.py --pick-f1` |
-| **Table IV** and the S-P threshold fit | the Table II noise runs; `run_static.py --model M --dataset D` for D in `ceed_nc ceed_sc crew geonet instance romplus stead_h5 tw` | `score_table4.py` (add `--models ... redpan_240107` for the package table) |
-| **Fig. 3** (`f1_vs_sp_time.csv`) | the Table III static runs and the pooled-noise runs; for the baselines also `run_native.py --model eqt_stead/eqt_instance --dataset geonet_noise_test` and `rocknet_noise_test` | `score_fig3.py`, then `plot_fig3.py` (the manuscript's plotting script; needs matplotlib) plots the CSV |
-| **Section II-E** (trigger duration vs S-P) | the Table IV static runs of `edge` | `score_duration.py` |
-| **Table V** (CEED polarity) | `run_polarity.py --model edge` and `--model rpm` | `score_table5.py` |
-| **Streaming replay** | `run_streaming.py --model M --mode eq` and `--mode noise` (`run_streaming_shard.py` splits a replay over several processes); `--model redpan --mode noise --noise-mask mask` for the RED-PAN noise replay with the mask | `score_streaming.py` (`--noise-subdir noise_mask` for the mask replay); `check_streaming_windows.py` counts short 60 s windows and scores with and without them |
+| **Table II** (8 test sets, single trigger, pooled noise) and the detector-trigger count | `run_static.py --model M --dataset D --seed 0` for D in `ceed_nc ceed_sc crew geonet instance romplus stead_h5 tw` (GeoNet: the 2013–2014 holdout earthquakes); `run_noise.py --model M --pool P` for P in `STEAD_test GeoNet_test INSTANCE_test RockNet_test TW_test` | `build_event_maps.py`, then `score_table2.py` |
+| **Table III** (6 shared sets, threshold 0.3, P and S pick F1) | `run_native.py --model X --dataset D` for X in `M` and `B`, for D in `stead geonet geonet_noise_test crew tw instance rose` (`--evids stead_heldout_evids.txt` for `stead`) | `build_event_maps.py`, then `score_table3.py --pick-f1 --rose-labels manual` (`--rose-labels all` for the RoSE scores given in the text; `--exclude overlap/` for the values without the test records in training) |
+| **Fig. 3** (`f1_vs_sp_time.csv`) | the Table III runs, plus `run_native.py --model X --dataset rocknet_noise_test` (the pooled noise is the STEAD, INSTANCE and TW noise of the Table III runs and the GeoNet and RockNet test noise) | `score_fig3.py --rose-labels manual` (`--exclude` as for Table III), then `plot_fig3.py` |
+| **Table IV** (polarity at shifted P positions) | `polarity_position/`: `run_dense.py` (Edge-RED-PAN-Motion, RED-PAN-Motion) and `run_short.py` (Ross et al., DiTingMotion; also with `--p-from-cache`) | `polarity_position/score.py`, `score_at_pick.py` (`--exclude overlap/ceed_polarity_test_exclude.csv`); see `polarity_position/README.md` |
+| **Table VI** (streaming replay) | `run_streaming.py --model M --mode eq` and `--mode noise` (`run_streaming_shard.py` splits a replay over several processes); `--model redpan --mode noise --noise-mask mask` for the RED-PAN noise replay with the mask | `score_streaming.py` (`--noise-subdir noise_mask` for the mask replay); `check_streaming_windows.py` counts short 60 s windows |
+| **Section II-E** (trigger duration vs S-P) | the Table II static runs of `edge` | `score_duration.py` |
 | **INT8 check** | — | `int8_pick_f1.py --calib minmax` / `--calib percentile`, or `--int8-onnx GRAPH` to score an existing INT8 graph |
+| Package S-P threshold tables (`redpan_motion/sp_thresholds.py`; not a manuscript table) | the Table II runs | `score_table4.py` (add `--models ... redpan_240107` for the package table) |
+| CEED polarity at the catalog P (Table V of the first submission) | `run_polarity.py --model edge` and `--model rpm` | `score_table5.py` (`--exclude` as for Table IV) |
 | STEAD test-noise archive (input) | `build_stead_noise_test.py` | — |
 | GeoNet 2013–2014 holdout (input) | `build_geonet_holdout.py --kind events` and `--kind noise` | — |
 | 90 s HDF5 archives (input) | `python -m builder --dataset D --category C` (`python -m builder --list` prints the plan; see `builder/README.md`) | — |
@@ -66,17 +187,28 @@ by every chunk, so pass `--no-noise` to all chunks but one. Combine the chunks w
 (`pd.concat([pd.read_csv(f) for f in chunks]).to_csv(out, index=False)`), not `cat`, which repeats
 the header line.
 
+### Reproducing the first submission
+
+| Output | Options |
+|---|---|
+| Table II | `run_noise.py --preprocess legacy`; `score_table2.py --n-boot 0` |
+| Table III | the RED-PAN models from `run_static.py --model M --dataset D --picks` for D in `stead geonet crew tw instance romplus stead_noise_test` and `run_static_noise.py --model M --pool GeoNet --picks`; the baselines from `run_native.py ... --edge-sec 0 --legacy-channel-order`, with `--max-eq 30000` for `phasenet_stead` and `eqt_stead` on `stead` and `tw`; `score_table3.py --protocol static --n-boot 0` (`--geonet-noise holdout` for the GeoNet noise of the first version; `score_table3_geonet_test_noise.py` prints both) |
+| Fig. 3 | the Table II noise runs with `--preprocess legacy` and the static runs above; `score_fig3.py --protocol static --edges 0 5 10 15 20 25 30 inf --n-boot 0`; `plot_fig3.py --metric F1_fit` |
+| Table VI | the `best` and `asap` entries of `score_streaming.py` |
+
 ### Results layout
 
 ```
 results/static/<model>/<dataset>.csv             one row per (record, mask trigger)
 results/noise/<model>/noisefp[_triggers]_<POOL>.csv
-results/native/<model>/<dataset>.csv             SeisBench baselines, one row per record
+results/native/<model>/<dataset>.csv             every model, one row per record (Table III, Fig. 3)
+results/events/{stead,geonet,crew}.csv           record -> event (build_event_maps.py)
 results/polarity/<model>_polarity_per_event.csv
 results/streaming/<model>/{eq,noise}/*.csv       tab-separated, one file per event / noise record
 results/streaming/<model>/noise_mask/*.csv       60 s models, --noise-mask mask (score_streaming.py --noise-subdir noise_mask)
 results/int8/<tag>/                              graphs, per-record picks, scores
-results/f1_vs_sp_time.csv, fig_f1_sp.{pdf,png}   score_fig3.py, plot_fig3.py
+results/f1_vs_sp_time.csv, fig3_f1_sp.{pdf,png}  score_fig3.py, plot_fig3.py
+polarity_position/outputs/*.h5                   polarity_position/ caches (gitignored; about 23 GB per dense model)
 ```
 
 `run_streaming.py` writes each event file atomically (`<EVID>.csv.tmp`, then renamed), so a stopped
@@ -90,9 +222,12 @@ run can be restarted and skips the finished events.
 | `stead_noise_test_dir` | `STEAD_dataset_90s_noise_test.h5` (+ metadata), the 23,526 official STEAD test noise records as 90 s windows (md5 `0af03c69c2bde5159e980397dc01705d`) | `STEAD_test` pool, `stead_noise_test` | `build_stead_noise_test.py` from `stead_root` |
 | `stead_root` | original STEAD release `merge.hdf5`, `merge.csv`, and the test trace list `test.npy` (126,566 names: 103,040 earthquakes, 23,526 noise; md5 `debefda348742abad1ce72f9d8541838`) | Table III, Fig. 3, noise builder | STEAD (Mousavi et al., 2019) |
 | `geonet_holdout_root` | GeoNet 2013–2014 holdout: `metadata.csv` + `waveforms/<trace>.npy` (70,583 earthquakes, 270 s, P at 90 s) and `metadata_noise.csv` + `noise_waveforms/` (22,479 noise records, 120 s) | Table III, IV, Fig. 3 | `build_geonet_holdout.py` from `geonet_source_root` (the GeoNet benchmark dataset: `event_dataset/{metadata,waveform_data}`, `noise_dataset/{metadata,waveform_data}`) |
-| `ceed_cache`, `ceed_test_ids` | SeisBench CEED cache (`metadata*.csv`, `waveforms<region><year>.hdf5`) and `ceed_test_ids_100k.npy` (99,998 NC + SC traces, 2021–2023; md5 `f96aef3fe2e28dc7e5f3b31bf2d196db`, 14 MB, distributed with the release, not in git) | Table V | CEED (SeisBench) |
+| `rose_root` | released RoSE files in SeisBench format: `chunks`, `metadata<chunk>.csv`, `waveforms<chunk>.hdf5` (Z, N, E, raw counts, 100 Hz); the earthquake chunks `2014`–`2024` are read, the `noise<year>` chunks are not | Table III, Fig. 3 (`--dataset rose`) | RoSE (Zenodo 10.5281/zenodo.23681945, restricted until its redistribution terms are documented) |
+| `ceed_cache`, `ceed_test_ids` | SeisBench CEED cache (`metadata*.csv`, `waveforms<region><year>.hdf5`) and `ceed_test_ids_100k.npy` (99,998 NC + SC traces, 2021–2023; md5 `f96aef3fe2e28dc7e5f3b31bf2d196db`, 14 MB, distributed with the release, not in git) | `run_polarity.py`, `polarity_position/` (Table IV) | CEED (SeisBench) |
 | `eew_root` | `EQ_Mw4_to_6.9/<network>_<evid>/*.sac` (437 events) and `noise/sac_120s_{CWB_StrongMotion,Palert}/<id>/*.sac` (4,370 records of 120 s) | streaming replay | Taiwan strong-motion and P-alert records (restricted) |
 | `redpan_paper_ckpt` | the RED-PAN 2022 paper model in PyTorch | `--model redpan` | [RED-PAN 2022 model](#red-pan-2022-model) |
+| `ross_json`, `ross_h5`, `ditingmotion_h5` | released weights of the Ross et al. (2018) first-motion CNN (SCEDC) and of DiTingMotion (`DiTingMotionJul.hdf5`) | `polarity_position/run_short.py` | the authors' releases; SHA-256 in `polarity_position/README.md` |
+| `crew_root` (builder key) | SeisBench CREW download (`metadata<chunk>.csv`) | `build_event_maps.py` | CREW (SeisBench) |
 
 Small lists shipped here: `data/eew_matched800_noise.txt` (the 800 noise records the original 60 s
 RED-PAN replay was run on; `score_streaming.py` also reports scores on this subset) and `data/int8/`
@@ -131,20 +266,24 @@ preprocessing, so several processes in parallel share one GPU well.
 | `run_polarity.py`, one model | about 25 min for 99,998 records |
 | `run_streaming.py`, one model | earthquakes 45 min; noise 2.2 h (90 s models), 4.4 h (60 s RED-PAN) |
 | `int8_pick_f1.py`, one variant | 3 min |
-| scorers | 1–15 min each (Table IV and Fig. 3 are the slowest) |
-| `tests/` (synthetic) | 1.5-2 min (43 tests) |
+| scorers | 1–15 min each (`score_table4.py` and Fig. 3 are the slowest) |
+| `tests/` (synthetic) | about 1 min |
 
 ## Verification
 
-Run on the benchmark PC before publication:
+The revision defaults were checked on the synthetic tests (`tests/`) and on 400 held-out STEAD
+earthquakes and 400 STEAD test noise records on a second PC; the full revision runs are listed under
+[Commands per table and figure](#commands-per-table-and-figure). The checks below were run on the
+benchmark PC before the revision, with the first-submission options:
 
-- **Scorers on the archived outputs** reproduce the published values exactly: Table II (24 cells with GeoNet on the 2013–2014
-  holdout, macros, n, joint FP, detector-trigger counts 624 / 1,194 / 1,518), Table III (42 cells, CREW
-  recall), Table IV and the four S-P tables (`edge_rp90`, `rp90_motion_v49`, `redpan_60s` for the paper
-  model and for 240107), Fig. 3 (35 rows: F1, recall, n, thresholds), Section II-E (1,540,216
-  triggers, r = 0.548, ρ = 0.670, bin medians), Table V (16 cells, McNemar counts and p), the streaming
-  replay (best F1 0.9721 / 0.9850 / 0.9676; fire-ASAP delays 1.090 / 0.877 / 0.260 s on the full noise,
-  0.864 / 0.737 / 0.260 s on the 800 subset) and the INT8 check (all variants of the results note).
+- **Scorers on the archived outputs** reproduce the published values exactly: Table II (24 cells with
+  GeoNet on the 2013–2014 holdout, macros, n, joint FP, detector-trigger counts), Table III (42 cells,
+  CREW recall), the S-P threshold table of the first submission (its Table IV) and the four package
+  S-P tables (`edge_rp90`, `rp90_motion_v49`, `redpan_60s` for the paper model and for 240107),
+  Fig. 3 (35 rows: F1, recall, n, thresholds), Section II-E (trigger count, correlations, bin
+  medians), the CEED polarity table of the first submission (its Table V; 16 cells, McNemar counts
+  and p), the streaming replay (best F1 and fire-ASAP delays on the full noise and on the 800
+  subset) and the INT8 check (all variants of the results note).
 - **Runners vs the archived per-record outputs:** on every record whose window needs no random
   padding, `run_static.py` and `run_noise.py` are bit-identical, or within 6e-7 (float32 rounding on
   GPU or CPU), with identical rows, triggers and picks (all three models), and `run_native.py` is
@@ -159,9 +298,9 @@ Run on the benchmark PC before publication:
   `build_geonet_holdout.py`) makes a re-run repeatable, but it does not reproduce the archived
   padding.
 - **GeoNet-holdout noise records:** `iter_geonet_noise` (`restore_taper`) replaces the tapered record
-  edges with spectrum-matched noise from an unseeded generator, so runs that read the whole 120 s
-  record (`run_native.py --dataset geonet`) differ between re-runs on those records; the 90 s static
-  crop leaves the edges out.
+  edges with spectrum-matched noise from numpy's global generator, which `run_native.py` seeds
+  (`--seed`, default 0). A run that reads the whole 120 s record without the seed differs between
+  re-runs on those records. The 90 s static crop leaves the edges out.
 - **Re-verified after the code cleanup (cce69a9):** every scorer's output is byte-identical to the
   pre-cleanup code (9314d78) on the archived outputs, and the runners are bit-identical between the
   two versions.
@@ -171,9 +310,8 @@ Run on the benchmark PC before publication:
 - **Streaming replay, 60 s RED-PAN noise:** the original noise replay stored the P probability in the
   `Mask_probability` column (the mask was computed but not written), so RED-PAN's noise false alarms
   are gated on P probability where the other models are gated on the mask. `run_streaming.py` keeps
-  this by default (`--noise-mask legacy`); `--noise-mask mask` writes the mask. Gated on the mask,
-  RED-PAN's best F1 on the full noise is 0.9655 (0.9676 published) and the fire-ASAP delay stays
-  0.260 s, at precision 0.9464 (0.9433). The 90 s replays always stored the mask.
+  this by default (`--noise-mask legacy`); `--noise-mask mask` writes the mask, and the scores gated on
+  the mask differ from the published ones. The 90 s replays always stored the mask.
 - **GeoNet holdout noise (Table III):** the 22,479 noise records come from a seeded split of the GeoNet
   noise that is independent of the 90 s archive's split; 13,752 of them are in the archive's training
   split and 4,423 in its validation split. The holdout earthquakes are not in the archive. Tables II,
@@ -188,8 +326,8 @@ Run on the benchmark PC before publication:
   baselines the two rules agree.
 - **Static windows** place the labeled P at 10% of the model window (an evaluation convenience that uses
   the label, the same for all RED-PAN models).
-- **INT8:** the accuracy change depends on the calibration method (MinMax on real records about −2.6 pp
-  P F1, Percentile about −0.8 pp, the archived synthetic-calibrated graph about 0); name it when citing.
+- **INT8:** the accuracy change depends on the calibration method (MinMax or Percentile on real records,
+  or the archived graph calibrated on synthetic windows); name it when citing.
 - **Trigger end sample:** obspy's `trigger_onset` returns the last active sample as the trigger end
   (inclusive). `extract_triggers` (static runs and the noise trigger rows), the trigger statistics
   of `run_polarity.py` and the peak-in-trigger test of the streaming replay use `[lo:hi]` or
@@ -208,11 +346,17 @@ Run on the benchmark PC before publication:
   data used, the same for every model.
 - **`polarity_at_P` column of the static CSVs:** channel 0 of the polarity output at the P pick, which
   for the 3-class [N, U, D] head of `edge` and `rpm` is P(None), not a signed polarity. No scorer
-  reads it (Table V comes from `run_polarity.py`); the name is kept so that the CSVs match the
+  reads it (polarity is scored from `run_polarity.py` and `polarity_position/`); the name is kept so that the CSVs match the
   archived outputs.
-- **Noise-run input differs from the static runs:** `run_noise.py` filters the record without the
-  demean and 5% Tukey taper of `run_static.py`, and z-scores with `std` where `std > 1e-8` (else 1)
-  instead of `std + 1e-10`, as the manuscript's noise run did.
+- **Noise-run input of the first submission:** with `--preprocess legacy`, `run_noise.py` filters
+  the record without the demean and 5% Tukey taper of `run_static.py`, and z-scores with `std` where
+  `std > 1e-8` (else 1) instead of `std + 1e-10`, as the first submission's noise run did. On 300
+  STEAD test-noise records, Edge-RED-PAN-Motion has 2 joint false positives with the default
+  preprocessing and 0 with the legacy one; both triggers lie 35 to 58 s into the record and have
+  P and S above threshold.
+- **Record edges:** the 2 s edge rule removes picks and detections whose peak lies in the first or
+  last 2 s of a record. An earthquake whose labeled P lies within 2.5 s of the record start loses its
+  P pick for every model; the earliest STEAD P label is at 2.38 s.
 
 ## Not included
 
@@ -220,7 +364,7 @@ Left out because no manuscript number depends on them: the sliding-window mode a
 TensorFlow RED-PAN wrapper and the TF-era noise script (the published RED-PAN rows use the PyTorch port
 of the 2022 model), the earlier Table II scorer (it counted noise records as missed earthquakes) and the
 step-by-step re-run decomposition, the legacy summaries and sweeps (`summarize_3way_*`, `analyze_*`,
-`joint_threshold_sweep_*`), wrappers and benchmarks of other models (PhaseNet+, PhaseNO, earlier
+`joint_threshold_sweep_*`), wrappers and benchmarks of other models (PhaseNO, earlier
 RED-PAN-Motion versions), the CEED pick/detection and band-pass polarity variants, the moving-window
 normalization path, and the on-device latency/energy scripts (already in `scripts/benchmarks/device/`).
 

@@ -37,6 +37,9 @@ DEFAULTS: dict[str, str] = {
     "geonet_holdout_root": "{data_root}/GeoNet_benchmark_test",
     # GeoNet benchmark dataset the holdout is built from (build_geonet_holdout.py)
     "geonet_source_root": "{data_root}/GeoNet_benchmark",
+    # released RoSE files in SeisBench format (chunks, metadata<chunk>.csv, waveforms<chunk>.hdf5),
+    # 10.5281/zenodo.23681945
+    "rose_root": "{data_root}/RoSE",
     # SeisBench CEED cache (metadata*.csv, waveforms*.hdf5) and the 99,998-trace test list
     "ceed_cache": "{data_root}/seisbench_cache/datasets/ceed",
     "ceed_test_ids": "{data_root}/ceed_test_ids_100k.npy",
@@ -44,6 +47,11 @@ DEFAULTS: dict[str, str] = {
     "eew_root": "{data_root}/TW_EEW",
     # the RED-PAN 2022 paper model converted to PyTorch (README, "RED-PAN 2022 model")
     "redpan_paper_ckpt": "{data_root}/checkpoints/redpan_60s_paper/best.pt",
+    # polarity-position benchmark (Table IV, polarity_position/): released weights of the two
+    # first-motion classifiers
+    "ross_json": "{data_root}/polarity_baselines/ross/model_fm.json",
+    "ross_h5": "{data_root}/polarity_baselines/ross/model_fm_best.hdf5",
+    "ditingmotion_h5": "{data_root}/polarity_baselines/DiTingMotionJul.hdf5",
 }
 
 
@@ -70,25 +78,30 @@ def _references(key: str, value: str) -> list[str]:
 def load(config_path: str | None = None) -> dict[str, Path]:
     """Resolve every location to a ``Path`` (defaults, then the YAML file, then ``RPM_BENCH_<KEY>``).
 
+    The defaults include the ``CONFIG_DEFAULTS`` of an extra-model module (``rpm_bench.extra``).
+
     Unknown YAML keys are kept (they may be referenced as ``{key}``) but logged as a warning.
     Raises ``SystemExit`` if the config file does not exist and ``ValueError`` if a ``{key}``
     reference names an unknown key or is still unresolved after five passes (a cycle).
     """
-    raw = dict(DEFAULTS)
+    from rpm_bench import extra
+
+    defaults = {**DEFAULTS, **extra.get("CONFIG_DEFAULTS", {})}
+    raw = dict(defaults)
     path = config_path or os.environ.get("RPM_BENCH_CONFIG")
     if path:
         if not Path(path).is_file():
             src = "--config" if config_path else "RPM_BENCH_CONFIG"
             raise SystemExit(f"config file not found: {path} (from {src})")
         from_yaml = _read_yaml(Path(path))
-        unknown = sorted(set(from_yaml) - set(DEFAULTS))
+        unknown = sorted(set(from_yaml) - set(defaults))
         if unknown:
             log.warning(
                 "config %s: unknown key(s) %s (known: %s); they are only used where "
                 "another value references them as {key}",
                 path,
                 ", ".join(unknown),
-                ", ".join(DEFAULTS),
+                ", ".join(defaults),
             )
         raw.update(from_yaml)
     for k in list(raw):

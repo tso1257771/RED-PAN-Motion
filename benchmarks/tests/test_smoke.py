@@ -10,6 +10,7 @@ import json
 import os
 import subprocess
 import sys
+import zlib
 from pathlib import Path
 
 import numpy as np
@@ -46,8 +47,9 @@ STEAD_NZ = [f"ST{k:03d}.XX_2017_NO" for k in range(6)]
 def static_rows(evids, label, noise=False):
     rows = []
     for e in evids:
-        p = float(RNG.uniform(5, 30))
-        s = p + float(RNG.uniform(1, 40))
+        lab = np.random.default_rng(zlib.crc32(e.encode()))  # the same labels for every model
+        p = float(lab.uniform(5, 30))
+        s = p + float(lab.uniform(1, 40))
         for k in range(int(RNG.integers(1, 3))):
             on = p - 1 + k * 20
             rows.append(
@@ -76,6 +78,19 @@ def static_rows(evids, label, noise=False):
                 )
             )
     return rows
+
+
+def native_row(r: dict) -> dict:
+    """A native run row (run_native.py): one per record, with the whole-record columns."""
+    return dict(
+        r,
+        trigger_idx=0,
+        record_sec=60.0,
+        edge_sec=2.0,
+        mask_peak_all=max(r["mask_peak"], float(RNG.uniform(0, 1))),
+        P_pick_prob_all=max(r["P_pick_prob"], float(RNG.uniform(0, 1))),
+        S_pick_prob_all=max(r["S_pick_prob"], float(RNG.uniform(0, 1))),
+    )
 
 
 def make_tree(root: Path):
@@ -124,19 +139,29 @@ def make_tree(root: Path):
             pd.DataFrame(
                 [dict(hdf5_index=i, det_trigger_max=float(RNG.uniform(0, 1))) for i in range(8)]
             ).to_csv(res / "noise" / m / f"noisefp_{pool}.csv", index=False)
-    for b in ("phasenet_stead", "phasenet_instance", "eqt_stead", "eqt_instance"):
+    for b in (
+        "edge",
+        "rpm",
+        "redpan",
+        "phasenet_stead",
+        "phasenet_instance",
+        "eqt_stead",
+        "eqt_instance",
+    ):
         (res / "native" / b).mkdir(parents=True, exist_ok=True)
-        for ds in ("stead", "geonet", "crew", "tw", "instance", "romplus"):
+        for ds in ("stead", "geonet", "crew", "tw", "instance", "rose", "romplus"):
             eq = STEAD_EQ if ds == "stead" else [f"{ds}_{i}" for i in range(12)]
             nz = STEAD_NZ if ds == "stead" else [f"{ds}_n{i}" for i in range(6)]
-            rows = [dict(r, trigger_idx=0) for r in static_rows(eq, b) + static_rows(nz, b, True)]
+            nz = [] if ds in ("crew", "rose", "romplus") else nz  # as the real sets: no noise
+            rows = [native_row(r) for r in static_rows(eq, b) + static_rows(nz, b, True)]
             pd.DataFrame(rows).drop_duplicates("evid").to_csv(
                 res / "native" / b / f"{ds}.csv", index=False
             )
         for ds in ("geonet_noise_test", "rocknet_noise_test"):
-            pd.DataFrame(static_rows([f"{ds}_{i}" for i in range(5)], b, True)).drop_duplicates(
-                "evid"
-            ).to_csv(res / "native" / b / f"{ds}.csv", index=False)
+            rows = [native_row(r) for r in static_rows([f"{ds}_{i}" for i in range(5)], b, True)]
+            pd.DataFrame(rows).drop_duplicates("evid").to_csv(
+                res / "native" / b / f"{ds}.csv", index=False
+            )
     (res / "polarity").mkdir(parents=True, exist_ok=True)
     names = [f"nc{i}/XX.S{i}..HH" for i in range(40)]
     gt = RNG.choice(["U", "D", "N"], size=40)
@@ -216,7 +241,14 @@ def test_scorer_runs(tree, script, tmp_path):
     assert out.exists() and out.stat().st_size > 0
     if out.suffix == ".json":
         with open(out) as fh:
-            json.load(fh)
+            res = json.load(fh)
+        if script == "score_streaming.py":  # the fixed point and the sustainable update interval
+            for by_model in res.values():
+                for m, r in by_model.items():
+                    rv = r["revision"]
+                    assert {"every_0.05s", "cadence"} <= set(rv["fixed"]) and "asap" in rv
+                    # the 2 s synthetic noise record ends before the 60 s model's equal span starts
+                    assert (rv["noise_hours"] == 0) if m == "redpan" else (rv["noise_hours"] > 0)
 
 
 @pytest.mark.parametrize(
@@ -239,3 +271,16 @@ def test_scorer_runs(tree, script, tmp_path):
 )
 def test_help(script):
     assert "usage" in run(script, "--help").lower()
+
+
+def test_fig3_scores_and_plot(tree, tmp_path):
+    cfg, _ = tree
+    csv = tmp_path / "f1.csv"
+    run("score_fig3.py", "--config", str(cfg), "--n-boot", "50", "--out", str(csv))
+    tab = pd.read_csv(csv)
+    eq = tab[tab.bin != "noise"]
+    assert {"recall", "recall_lo", "recall_hi", "F1", "F1_lo", "F1_hi", "F1_fit"} <= set(tab)
+    assert (eq.groupby("bin").n.nunique() == 1).all()  # native: the same records for every model
+    assert (tab[tab.bin == "noise"].fp_per_hour >= 0).all()
+    run("plot_fig3.py", "--config", str(cfg), "--csv", str(csv), "--out", str(tmp_path / "fig"))
+    assert (tmp_path / "fig.pdf").stat().st_size > 0 and (tmp_path / "fig.png").exists()
