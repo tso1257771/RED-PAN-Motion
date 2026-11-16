@@ -174,6 +174,9 @@ def main():
     ap.add_argument("--max-noise", type=int, default=2000)
     ap.add_argument("--tol", type=float, default=0.5, help="match tolerance [s]")
     ap.add_argument("--seed", type=int, default=0, help="shuffle seed for the subset")
+    ap.add_argument("--names", default=None, metavar="FILE",
+                    help="score only the test traces named in FILE (one trace name per line); with "
+                         "--max-eq 0 --max-noise 0 every listed trace is scored")
     ap.add_argument("--pad", choices=["noise", "zero"], default="noise",
                     help="EQ window: 'noise' = spectrum-matched 90s window, P at "
                          "10%% (matches previous --mode static); 'zero' = "
@@ -183,6 +186,11 @@ def main():
     pred = REDPANPredictor.from_checkpoint(
         args.ckpt, device="cuda" if torch.cuda.is_available() else "cpu")
     test_ids = set(np.load(STEAD_TEST_IDS, allow_pickle=True).tolist())
+    if args.names:
+        listed = {ln.strip() for ln in Path(args.names).read_text().splitlines() if ln.strip()}
+        if not listed <= test_ids:
+            raise SystemExit(f"{len(listed - test_ids)} names of {args.names} are not in {STEAD_TEST_IDS}")
+        test_ids = listed
 
     def infer_noise(wf):
         # noise: 6000 -> predict_array short-path (zero-pad to 90s), one forward
