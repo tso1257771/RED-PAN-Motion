@@ -30,7 +30,7 @@ familiarity with deployment jargon.
 | term | meaning |
 |---|---|
 | **thr** (threads) | How many CPU cores onnxruntime may use for a single window (`intra_op_num_threads`). `thr 1` = one core, the fairest cross-model comparison; more threads = same work split across cores. |
-| **RTF** (real-time factor) | How much faster than real time the model runs. **RTF 767x** means 90 s of recording is processed in 0.117 s, so one second of computing covers 767 seconds of recording. Practically: one CPU core could keep up with roughly 767 stations streaming continuously (ignoring window overlap and I/O). |
+| **RTF** (real-time factor) | How much faster than real time the model runs. **RTF 500x** means 90 s of recording is processed in 0.18 s, so one second of computing covers 500 seconds of recording. Practically: one CPU core could keep up with roughly 500 stations streaming continuously (ignoring window overlap and I/O). |
 | **eff** (core efficiency) | CPU time / (wall time x threads). **1.0** = every core granted was busy the whole time (perfect scaling). **0.5** = half the granted CPU was wasted, through poor parallel scaling or competition with other processes. *Caveat: our background sampler thread contributes CPU time, so `eff` reads ~1.2 at `thr 1`. Wall-clock latency is unaffected.* |
 | **RSS** (Resident Set Size) | The physical RAM a process actually occupies right now, in MB. Not disk, not reserved-but-unused address space. **This is the number that decides whether a model fits on a small device.** `peakRSS` is the maximum seen during a run. |
 | **baseline RSS** | RAM used by bare Python + numpy + onnxruntime before any model loads. Subtract it from peak to get the model's own cost. |
@@ -39,10 +39,10 @@ familiarity with deployment jargon.
 
 | term | meaning |
 |---|---|
-| **mW / mJ** | Milliwatts (power, rate of energy use) and millijoules (energy, power x time). 1 J = 1 watt sustained for 1 second, so 160 mJ = 0.16 J. |
+| **mW / mJ** | Milliwatts (power, rate of energy use) and millijoules (energy, power x time). 1 J = 1 watt sustained for 1 second, so 100 mJ = 0.1 J. |
 | **VDD_IN** | Total power drawn by the whole board (CPU + GPU + RAM + I/O), read from the Jetson's on-board INA3221 sensor. |
 | **VDD_CPU** | The CPU rail alone. |
-| **idle baseline** | Board power with the benchmark not running (1,879 mW here, which includes the desktop session). |
+| **idle baseline** | Board power with the benchmark not running (on the reference board it includes the desktop session). |
 | **E tot vs E dyn** | *Total* energy = board power x latency, so it includes the cost of the board merely being switched on. *Dynamic* energy = (board power - idle) x latency: the energy actually attributable to running the model. **E dyn is the number to compare models with.** |
 | **throttling / drift** | Chips reduce their clock when hot. "Drift" is the latency change between the first and last quarter of a sustained run: ~0% means no throttling. |
 
@@ -74,64 +74,22 @@ familiarity with deployment jargon.
 | **quantization / PTQ / QDQ / calibration** | Converting a float model to integers. *PTQ* = post-training quantization, done after training with no retraining. *QDQ* = the quantize-dequantize graph style used. *Calibration* = running sample inputs to learn each tensor's numeric range. |
 | **`asimddp` / SDOT** | The ARM CPU instruction that makes INT8 arithmetic fast. **The Cortex-A57 in this Nano is ARMv8.0 and lacks it**, which is why INT8 is *slower* here, not faster. |
 | **parity / max abs diff** | The largest absolute difference between two versions' outputs on identical input. `~1e-7` = identical to float32 rounding noise; `0.00e+00` = bit-identical; `~1e-3` on probabilities = same weights but differently optimized graphs. |
-| **`Loop` / `SequenceInsert`** | ONNX control-flow operators. They appear when a Python loop is traced instead of becoming a vectorized op, and they are very slow - see the RED-PAN 60 s finding below. |
+| **`Loop` / `SequenceInsert`** | ONNX control-flow operators. They appear when a Python loop is traced instead of becoming a vectorized op, and they are very slow - see the export notes below. |
 | **warmup** | Discarded first runs, before which timings reflect memory allocation and thread-pool startup rather than steady-state cost. |
 
 ---
 
-## 2. Results (Jetson Nano, idle machine, 60 reps)
-
-Standalone onnxruntime, CPU:
-
-| model | window | 1 thread | best (3 thr) | ms/1000 samp | RTF | peak resident memory above runtime | E dyn |
-|---|---|---:|---:|---:|---:|---:|---:|
-| RED-PAN 60 s | 60 s | 63.6 ms | 38.9 ms | 10.60 | 943x | 30.3 MB | 72 mJ |
-| **Edge-RPM fp32** | 90 s | **117.3 ms** | **64.8 ms** | 13.03 | 767x | 33.1 MB | 160 mJ |
-| Edge-RPM INT8 | 90 s | 134.9 ms | 83.9 ms | 14.99 | 667x | 37.9 MB | 158 mJ |
-| RP-Motion | 90 s | 329.3 ms | 140.3 ms | 36.59 | 273x | 23.4 MB | 406 mJ |
-
-Standard deviation across repeats was 0.4-2.7 ms, idle baseline 1,879 mW. The memory
-column is the process peak less the ~38 MB bare runtime (Python, numpy, onnxruntime),
-that is, peak resident memory above the runtime.
-
-1. **INT8 is 15% slower than fp32 at equal energy** (134.9 vs 117.3 ms; 158 vs 160 mJ).
-   This CPU has no `asimddp`, the condition Section V-D names. On such hardware INT8
-   buys file size only - and its *process* RSS is 4.8 MB higher, because the QDQ graph
-   adds nodes and fp32 scale tensors. (The paper's 0.86 -> 0.22 MB refers to the largest
-   single activation, which is not the same quantity as deployed memory.)
-2. **A 4.47x MAC reduction delivers 2.81x latency and 2.5x energy** (329.3 -> 117.3 ms,
-   406 -> 160 mJ): about 63% of the MAC-implied gain, and 2.17x at 3 threads.
-3. **The kMAC/sample ordering survives but compresses.** Edge-RPM costs 1.23x RED-PAN 60 s
-   per sample where the MAC counts predict 1.66x.
-4. **No thermal throttling.** Over 180 s sustained: clocks pinned at 1,479 MHz, 26 -> 30.5 C,
-   latency drift -0.6% (1 thread) and -1.0% (4 threads). Sustained throughput 8.45 windows/s
-   at 1 thread, 13.68 at 4. Best scaling is at **3** threads; 4 regresses as the last core
-   contends with the operating system.
-
-Served through Triton (24.11-py3-igpu, CPU, one instance, two independent runs):
-
-| model | client median | srv infer | overhead |
-|---|---:|---:|---:|
-| `edge_rp90` | 117.2 / 117.9 ms | 115.1 / 114.9 ms | 2.1-2.9 ms |
-| `edge_rp90_int8` | 132.6 / 132.9 ms | 129.3 / 130.0 ms | 2.9-3.3 ms |
-| `onnx_RP60` (tf2onnx) | 143.1 / 141.9 ms | 140.3 / 139.6 ms | 2.4-2.7 ms |
-
-Served outputs match local onnxruntime to 1.31e-06 (fp32) and 0.00e+00 (INT8).
-**Serving costs 2-3 ms, under 3%**: the served model is as fast as the in-process one.
-
-### Two export findings
+## 2. Export notes
 
 - **`repeat_interleave` must not be traced.** `redpan_60s.py` used
-  `x.repeat_interleave(k, dim=2)` for Keras `UpSampling1D`. torch traces it into 8
-  dynamic `Loop`/`SequenceInsert` regions that consumed 88% of graph runtime:
-  **9,229 ms per window, versus 63.6 ms** after rewriting it as `unsqueeze -> expand ->
-  reshape` (`_nearest_upsample`). Bit-identical in torch, 1.19e-07 against the original.
-  A 133x difference that no MAC count predicts.
-- **tf2onnx exports pay a layout tax.** A tf2onnx graph of RED-PAN 60 s carries 138
-  `Transpose` + 105 `Squeeze` + 104 `Unsqueeze` around its 105 `Conv` nodes, because TF's
-  channels-last Conv1D becomes unsqueeze -> transpose -> conv -> transpose -> squeeze.
-  Served side by side it runs at 140 ms against 63.6 ms for the torch export of the same
-  model (outputs agreeing to 3.3e-04).
+  `x.repeat_interleave(k, dim=2)` for Keras `UpSampling1D`. torch traces it into dynamic
+  `Loop`/`SequenceInsert` regions, which took most of the graph's runtime on the reference
+  board. The model now uses `unsqueeze -> expand -> reshape` (`_nearest_upsample`), which is
+  bit-identical in torch. A MAC count does not show this cost; `profile_graph.py` does.
+- **tf2onnx exports add layout operators.** TF's channels-last Conv1D becomes
+  unsqueeze -> transpose -> conv -> transpose -> squeeze in a tf2onnx graph, so a tf2onnx
+  graph of RED-PAN 60 s has many more nodes than the torch export of the same model.
+  `compare_graphs.py` compares the two.
 
 ---
 
@@ -180,12 +138,11 @@ python compare_graphs.py                             # torch export vs a served 
 
 ## 4. Caveats
 
-- ONNX files are **not** committed (they are regenerable in one command); `results/`
-  holds the measurements, including per-repeat timings and machine state.
-- The INT8 graph here is calibrated on 64 synthetic windows. A graph built the same
-  way keeps P and S pick F1 within 0.1 percentage point of fp32 on 2,000 held-out
-  STEAD test records. Calibrating on 192 real records with min-max instead loses
-  2.6 points on P (percentile calibration: 0.8), so the calibration method matters.
+- ONNX files are **not** committed (they are regenerable in one command). Each run writes
+  its measurements to `results/`, including per-repeat timings and machine state.
+- The INT8 graph here is calibrated on 64 synthetic windows. Its accuracy relative to fp32
+  depends on the calibration method and data (synthetic windows, or real records with
+  min-max or percentile calibration), so check an INT8 graph on your own records.
 - `eff` above 1.0 at 1 thread is the sampler thread's CPU time; wall latency is unaffected.
 - The idle power baseline includes the desktop session, so dynamic energy is a
   conservative (slightly low) attribution.
