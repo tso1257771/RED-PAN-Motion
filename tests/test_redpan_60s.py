@@ -81,7 +81,7 @@ def test_from_checkpoint_dispatch():
     """The documented entry point must build Redpan60s, not the base MTAN.
 
     Regression guard. The model_type dispatch in from_checkpoint once had
-    branches only for 'edge_rp90_v1' and 'mtan_r2unet_rp90_motion*' and then
+    branches only for the edge model and 'mtan_r2unet_rp90_motion*' and then
     fell through to MTAN_R2UNet, so this checkpoint's config declaring
     model_type='redpan_60s' silently built the WRONG architecture and
     load_state_dict raised on several hundred missing keys — the shipped 60 s

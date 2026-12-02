@@ -238,7 +238,7 @@ RED-PAN-Motion/
 │   ├── amplitudes.py       # from RED-PAN: amplitudes, Wood-Anderson, SNR
 │   ├── response.py         # from RED-PAN: sensor and response constants
 │   ├── training/           # REDPANTrainer, losses (DWA)
-│   ├── data/               # dataset.py, dataset_v2.py (MultiDatasetH5), augmentation
+│   ├── data/               # dataset.py (MultiDatasetH5), augmentation
 │   └── utils/              # waveform padding, optimization, weight conversion
 ├── scripts/                # daily_inference, picks_to_csv, template_inference,
 │   │                       #   microseismic_inference, train_rp90_motion,
@@ -283,7 +283,7 @@ DATA_ROOT=/path/to/input_h5_90sec \
   `DATA_ROOT` and the per-dataset `data` block.
 - `configs/train_edge_rp90.json` trains EdgeRP90, and is the same file as
   `redpan_motion/checkpoints/edge_rp90/config.json`.
-- `redpan_motion/data/dataset_v2.py` holds `MultiDatasetH5`, the loader for
+- `redpan_motion/data/dataset.py` holds `MultiDatasetH5`, the loader for
   several datasets at once, with mosaic augmentation, a category whitelist and
   highpass per dataset, and category weights.
 - `redpan_motion/training/losses.py` holds `MultiTaskLossWithPolarity` and DWA.

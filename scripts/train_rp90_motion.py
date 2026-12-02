@@ -37,10 +37,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 
 from redpan_motion.models import (  # noqa: E402
+    canonical_model_type,
     build_mtan_r2unet_rp90_motion,
     build_edge_rp90,
 )
-from redpan_motion.data.dataset_v2 import MultiDatasetH5  # noqa: E402
+from redpan_motion.data.dataset import MultiDatasetH5  # noqa: E402
 from redpan_motion.training.losses import MultiTaskLossWithPolarity  # noqa: E402
 
 logging.basicConfig(level=logging.INFO,
@@ -103,7 +104,7 @@ def build_datasets(cfg, rank=0):
         logger.info(
             f"Polarity ({polarity_target_type}) widths: label={polarity_label_width} samples, "
             f"mask={polarity_mask_width} samples (binary)")
-    # Full-trace supervision of the impulsive head (v26): >0 → impulsive target is
+    # Full-trace supervision of the impulsive head: >0 → impulsive target is
     # 0 off-pick everywhere (clean ≈0 baseline + ≈1 bump at impulsive picks);
     # 0 (default) → pick-window-only (legacy: head floats at ~0.5 off-pick).
     impulsive_bg_weight = float(cfg.get("impulsive_bg_weight", 0.0))
@@ -488,14 +489,14 @@ def main():
     # variant is folded in). model_type "mtan_r2unet_rp90_motion[_xl]" both route
     # here; legacy flags (polarity_arch / impulsive / eqt / spectrogram / ...) are
     # no longer parameters — the architecture is fixed (deeper polarity head).
-    model_type = cfg.get("model_type", "mtan_r2unet_rp90_motion")
+    model_type = canonical_model_type(cfg.get("model_type", "mtan_r2unet_rp90_motion"))
 
     pol_out_ch = (
         3 if cfg.get("polarity_loss_type", "softmax_ce") == "softmax_ce"
         else 2 if cfg.get("polarity_loss_type", "softmax_ce") == "softmax_ud"
         else 1
     )
-    if model_type == "edge_rp90_v1":
+    if model_type == "edge_rp90":
         # Edge-deployable model (redpan_motion.models.edge_rp90). Fixed
         # macro-architecture; only these knobs are config-driven.
         _sig = _inspect.signature(build_edge_rp90)

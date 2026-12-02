@@ -548,7 +548,7 @@ class PolaritySoftmaxUDLoss(nn.Module):
 
 
 class EQTPickerBCELoss(nn.Module):
-    """Sigmoid BCE on a 1-channel Gaussian peak target (v8 EQT-style picker).
+    """Sigmoid BCE on a 1-channel Gaussian peak target (EQT-style picker).
 
     Used for both P and S heads (called once per head). Sparsity of the Gaussian
     peak target → backbone learns "predict 0 by default", suppressing baseline
@@ -572,7 +572,7 @@ class EQTPickerBCELoss(nn.Module):
 
 
 class EQTDetectorBCELoss(nn.Module):
-    """Sigmoid BCE on a 1-channel detector block target (v8 EQT-style detector).
+    """Sigmoid BCE on a 1-channel detector block target (EQT-style detector).
 
     Target is the Event channel of the existing 2-channel detector target — a
     block (Event=1 between P and S, smoothly tapered). Sigmoid BCE drives output
@@ -594,7 +594,7 @@ class EQTDetectorBCELoss(nn.Module):
 
 
 class EventCenterBCELoss(nn.Module):
-    """Sigmoid BCE on sparse Gaussian event_center target (v7 hybrid).
+    """Sigmoid BCE on sparse Gaussian event_center target.
 
     Auxiliary detector head — fires only at event midpoint (P+S)/2. Sparsity of
     target naturally drives output to 0 outside event centers (PhaseNet+ event
@@ -650,7 +650,7 @@ class MultiTaskLossWithPolarity(nn.Module):
 
     Polarity loss is auto-masked for unlabeled samples (target=0).
 
-    Set use_impulsive=True to enable the 4-task variant (v3):
+    Set use_impulsive=True to enable the 4-task variant:
         total = w[0]·picker + w[1]·polarity + w[2]·impulsive + w[3]·detector
 
     loss_reduction controls how losses are reduced:
@@ -762,7 +762,7 @@ class MultiTaskLossWithPolarity(nn.Module):
         return_individual=False,
     ):
         if self.use_eqt_picker_heads:
-            # v8 picker: (B, 2, T) [P, S] sigmoid → 2× BCE on existing softmax target's
+            # EQT-style picker: (B, 2, T) [P, S] sigmoid → 2× BCE on existing softmax target's
             # P (channel 0) and S (channel 1) Gaussian peaks. N channel ignored.
             p_loss = self.eqt_p_loss_fn(
                 picker_pred[:, 0:1, :], picker_target[:, 0:1, :])
@@ -788,7 +788,7 @@ class MultiTaskLossWithPolarity(nn.Module):
             polarity_loss = self.polarity_loss_fn(
                 polarity_pred, polarity_target, y_weight=polarity_mask)
 
-        # Impulsive head (v3 optional 4th task)
+        # Impulsive head (optional 4th task)
         if self.use_impulsive:
             if impulsive_pred is None or impulsive_target is None \
                     or impulsive_weight is None:
@@ -799,7 +799,7 @@ class MultiTaskLossWithPolarity(nn.Module):
                     impulsive_pred, impulsive_target, impulsive_weight)
 
         if self.use_eqt_detector_head:
-            # v8 detector: (B, 1, T) sigmoid vs detector_target[:, 0:1] (Event channel —
+            # EQT-style detector: (B, 1, T) sigmoid vs detector_target[:, 0:1] (Event channel —
             # block target between P and S, 0 elsewhere). BCE drives output to 0 on noise.
             detector_loss = self.eqt_det_loss_fn(
                 detector_pred, detector_target[:, 0:1, :])
@@ -818,7 +818,7 @@ class MultiTaskLossWithPolarity(nn.Module):
             polarity_loss = ((1.0 - ungated_polarity_weight) * polarity_loss
                              + ungated_polarity_weight * ungated)
 
-        # Event center auxiliary head (v7 hybrid)
+        # Event center auxiliary head
         if self.use_event_center:
             if event_center_pred is None or event_center_target is None:
                 event_center_loss = torch.zeros((), device=picker_loss.device,

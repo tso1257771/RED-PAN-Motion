@@ -17,7 +17,7 @@ from the Luhu rockfall test site. Top-level groups in the HDF5:
     RF_multiple_sta_label       # rockfall (used as noise)
     RF_single_sta_label         # rockfall (used as noise)
     car_multiple_sta_label      # car-induced signal (used as noise)
-    engineering                 # engineering-machine signal (excluded — not in legacy v1)
+    engineering                 # engineering-machine signal (used as noise)
 
 Hierarchy under each group:
     {category}/{event_id}/{TW.STA.CHAN.LOC.event_id}/data    : (npts,) float32
@@ -72,9 +72,9 @@ log = logging.getLogger(__name__)
 
 
 # Group names in Luhu_dataset.h5 used as RED-PAN ``noise`` content.
-# 2026-05-11: added "engineering" — anthropogenic engineering-machine signals
-# from the same Luhu monitoring site (280 events). Useful as another "true
-# negative" class for the EQ branch alongside rockfall (RF_*) + cars.
+# "engineering" holds anthropogenic engineering-machine signals from the same
+# Luhu monitoring site (280 events), another "true negative" class for the EQ
+# branch alongside rockfall (RF_*) and cars.
 _NOISE_CATEGORIES = (
     "RF_multiple_sta_label",
     "RF_single_sta_label",
@@ -189,12 +189,11 @@ class RockNetNoiseAdapter(BaseAdapter):
         self.use_existing_partition = use_existing_partition
         self.p_train = p_train
         self.p_val = p_val
-        # 2026-05-11: take N random non-coincident 9000-sample windows per
-        # (event, station) trace instead of just one. Mirrors the legacy v1
-        # pipeline's ~3 windows per trace and makes RockNet a more substantive
-        # noise contributor (~3× more samples). All windows from the same
-        # trace get distinct random start offsets — minor overlap is OK; the
-        # model treats them as separate noise samples.
+        # Take N random non-coincident 9000-sample windows per (event, station)
+        # trace instead of one, as the earlier pipeline took ~3 per trace; this
+        # makes RockNet a larger noise contributor (~3× more samples). All
+        # windows from the same trace get distinct random start offsets; minor
+        # overlap is OK, the model treats them as separate noise samples.
         self.windows_per_trace = max(1, int(windows_per_trace))
 
     # ------------------------------------------------------------------

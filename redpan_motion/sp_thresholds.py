@@ -89,11 +89,10 @@ _TABLES: Dict[str, Dict[str, Union[Tuple[float, float, float], List[Tuple[float,
 }
 
 # model_type / class-name aliases -> canonical table key
-# ("rp90_motion_v49" and "v49" are the names of the redpan_motion table before 0.2.0.)
 _ALIASES: Dict[str, str] = {
-    "edge_rp90": "edge_rp90", "edge_rp90_v1": "edge_rp90", "edgerp90": "edge_rp90",
+    "edge_rp90": "edge_rp90", "edgerp90": "edge_rp90",
     "redpan_motion": "redpan_motion", "mtan_r2unet_rp90_motion": "redpan_motion",
-    "rp90_motion": "redpan_motion", "rp90_motion_v49": "redpan_motion", "v49": "redpan_motion",
+    "rp90_motion": "redpan_motion",
     "redpan_60s": "redpan_60s", "redpan60s": "redpan_60s", "redpan_tf60": "redpan_60s",
     "redpan60_microseismic": "redpan60_microseismic",
 }

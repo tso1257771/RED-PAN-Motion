@@ -1,4 +1,4 @@
-"""Tests for EdgeRP90 (edge_rp90_v1): output contract, length flexibility, and the
+"""Tests for EdgeRP90 (model_type edge_rp90): output contract, length flexibility, and the
 parameter and MAC budgets the architecture was designed to."""
 import torch
 import torch.nn as nn

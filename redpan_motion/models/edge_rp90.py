@@ -1,5 +1,5 @@
 """
-EdgeRP90 — the edge-deployable 90 s multi-task seismic model (``edge_rp90_v1``).
+EdgeRP90 — the edge-deployable 90 s multi-task seismic model (``model_type = "edge_rp90"``).
 
 A partial/depthwise-separable 1-D encoder → dilated-TCN neck → decoder with
 **additive** skips, **neck-only** squeeze-excitation, and a cheap **sign-split**
@@ -26,8 +26,6 @@ Key choices:
     polarity head.
   - An early-exit **gate head** off the neck (129 params). It is trained with the
     rest of the model, and nothing uses it at inference.
-
-Config: ``model_type = "edge_rp90_v1"``.
 """
 from __future__ import annotations
 

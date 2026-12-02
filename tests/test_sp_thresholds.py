@@ -20,9 +20,6 @@ def test_available_and_resolve():
     assert resolve_table("EdgeRP90") is resolve_table("edge_rp90")
     assert resolve_table("Redpan60s") is resolve_table("redpan_60s")
     assert resolve_table("MTAN_R2UNet_RP90_Motion") is resolve_table("redpan_motion")
-    # the names of the redpan_motion table before 0.2.0
-    assert resolve_table("redpan_motion") is resolve_table("redpan_motion")
-    assert resolve_table("v49") is resolve_table("redpan_motion")
 
 
 def test_resolve_errors_and_custom_dict():

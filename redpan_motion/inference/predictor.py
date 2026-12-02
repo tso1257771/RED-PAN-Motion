@@ -11,6 +11,7 @@ from typing import Optional, Tuple, Union
 logger = logging.getLogger(__name__)
 from obspy import Stream, Trace, UTCDateTime
 
+from redpan_motion.models import canonical_model_type
 from redpan_motion.models.mtan_r2unet import MTAN_R2UNet
 from redpan_motion.models.mtan_r2unet_rp90_motion import (
     build_mtan_r2unet_rp90_motion,
@@ -167,7 +168,8 @@ class REDPANPredictor:
         # block), "global" (legacy per-block z-score), or "moving" (PhaseNet+ L1 moving
         # normalize, filter=moving_filter_size ~10s — for models trained normalize_mode="moving").
         # Rolling reproduces the per-90s training-window z-score continuously (ported
-        # from redpan/torch rolling_normalize); moving matches EQNet/dataset_v2 moving_normalize.
+        # from redpan/torch rolling_normalize); moving matches the moving_normalize
+        # of EQNet and of training.
         self.long_trace_norm = "rolling"
         # Keyed on the unwrapped class (``_base``), so a DataParallel or
         # torch.compile wrapper does not silently fall back to pred_npts.
@@ -310,7 +312,7 @@ class REDPANPredictor:
 
         The architecture is rebuilt from the sibling ``config.json`` (or the
         checkpoint-embedded config / explicit model_kwargs). All four shipped
-        families load through here: EdgeRP90 (``edge_rp90_v1``), the 60 s port
+        families load through here: EdgeRP90 (``edge_rp90``), the 60 s port
         (``redpan_60s``), RP90-Motion (``mtan_r2unet_rp90_motion``, the one
         with the polarity stream), and the base ``mtan_r2unet``.
 
@@ -319,7 +321,7 @@ class REDPANPredictor:
                 one: 'redpan_60s', 'redpan_motion', 'edge_rp90' or
                 'redpan60_microseismic'.
             model_kwargs: Optional model init arguments (override config values).
-            model_type: Explicit model type override ('edge_rp90_v1',
+            model_type: Explicit model type override ('edge_rp90',
                 'redpan_60s', 'mtan_r2unet_rp90_motion' or 'mtan_r2unet').
                 If None, auto-detects from state_dict keys.
             **kwargs: Additional arguments for REDPANPredictor
@@ -371,7 +373,7 @@ class REDPANPredictor:
             # RP90-Motion has pol_init_rrconv; else the base MTAN_R2UNet.
             if any(k.startswith('stem_blocks.') or k.startswith('neck.')
                    for k in state_dict):
-                resolved_type = 'edge_rp90_v1'
+                resolved_type = 'edge_rp90'
             elif any(k.startswith('ps_init.') or k.startswith('pred_ps.')
                      for k in state_dict):
                 resolved_type = 'redpan_60s'
@@ -380,7 +382,9 @@ class REDPANPredictor:
                 resolved_type = ('mtan_r2unet_rp90_motion' if has_pol_rrconv
                                  else 'mtan_r2unet')
 
-        if resolved_type == 'edge_rp90_v1':
+        resolved_type = canonical_model_type(resolved_type)
+
+        if resolved_type == 'edge_rp90':
             from redpan_motion.models import build_edge_rp90
             edge_kwargs = {}
             for key in ('input_size', 'block', 'polarity_head',
@@ -836,7 +840,7 @@ class REDPANPredictor:
 
         # Overlap-add accumulation with position weights (tapered = RED-PAN style).
         # Use the actual channel counts from the model output rather than
-        # hard-coding 3/2 — supports v8b's 1-channel sigmoid detector.
+        # hard-coding 3/2, so a 1-channel sigmoid (EQT-style) detector also works.
         picker_channels = all_picker[0].shape[0]
         detector_channels = all_detector[0].shape[0]
         picker_out = np.zeros((picker_channels, padded_len))
@@ -915,7 +919,7 @@ class REDPANPredictor:
             wf32 = waveform.astype(np.float32)
             if self.long_trace_norm == "moving":
                 # PhaseNet+ style: subtract a moving mean, divide by the moving L1 (mean-abs)
-                # over a ~10 s window — matches normalize_mode="moving" training (EQNet/dataset_v2).
+                # over a ~10 s window — matches normalize_mode="moving" training.
                 win = int(self.moving_filter_size)
                 d = wf32 - uniform_filter1d(wf32, win, axis=-1, mode="reflect")
                 mabs = uniform_filter1d(np.abs(d), win, axis=-1, mode="reflect")

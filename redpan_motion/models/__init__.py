@@ -8,7 +8,7 @@ from redpan_motion.models.mtan_r2unet_rp90_motion import (
     build_mtan_r2unet_rp90_motion,
 )
 
-# The edge-deployable 90 s model (edge_rp90_v1).
+# The edge-deployable 90 s model (model_type edge_rp90).
 from redpan_motion.models.edge_rp90 import (
     EdgeRP90,
     build_edge_rp90,
@@ -21,7 +21,18 @@ from redpan_motion.models.redpan_60s import (
     build_redpan_60s,
 )
 
+# Older checkpoints, the shipped edge_rp90 weights among them, name the edge
+# model "edge_rp90_v1" in their config.
+_OLD_MODEL_TYPES = {'edge_rp90_v1': 'edge_rp90'}
+
+
+def canonical_model_type(name):
+    """The current name of a checkpoint's ``model_type``."""
+    return _OLD_MODEL_TYPES.get(name, name)
+
+
 __all__ = [
+    'canonical_model_type',
     'MTAN_R2UNet',
     'MTAN_R2UNet_RP90_Motion',
     'build_mtan_r2unet_rp90_motion',

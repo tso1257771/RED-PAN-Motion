@@ -1,7 +1,7 @@
 {
-  "_comment": "EdgeRP90 (edge_rp90_v1), the architecture of the shipped edge_rp90 checkpoint: a PConv encoder, a dilated-TCN neck, a decoder with additive skips, and sign-split polarity (308,904 parameters, 0.205 GMAC). Trained from scratch with the data and sampling of this file. See redpan_motion/models/edge_rp90.py.",
+  "_comment": "EdgeRP90, the architecture of the shipped edge_rp90 checkpoint: a PConv encoder, a dilated-TCN neck, a decoder with additive skips, and sign-split polarity (308,904 parameters, 0.205 GMAC). Trained from scratch with the data and sampling of this file. See redpan_motion/models/edge_rp90.py.",
   "output_dir": "experiment/edge_rp90",
-  "model_type": "edge_rp90_v1",
+  "model_type": "edge_rp90",
   "block": "pconv",
   "polarity_head": "sign_split",
   "input_size": [
