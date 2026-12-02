@@ -320,12 +320,13 @@ pytest tests/ -v
   doi:[10.5281/zenodo.18944111](https://doi.org/10.5281/zenodo.18944111), CC BY 4.0.
 - **Utah FORGE**, U.S. Department of Energy (project EE0007080): DAS records of well
   16B during the April 2024 stimulation, from the FOGMORE project (Utah FORGE
-  project 3-2417). Event times come from the DAS microseismic event catalogue of
-  I. Vera Rodriguez, D. Podrasky, C. Maldaner, T. Coleman, Y. Ma and
-  J. Ajo-Franklin (2025), Geothermal Data Repository,
-  [submission 1744](https://gdr.openei.org/submissions/1744), CC BY 4.0. The P and
-  S labels on the DAS channels were made from those times with automatic pickers,
-  not by an analyst.
+  project 3-2417). I. Vera Rodriguez, T. Coleman, D. Podrasky, C. Maldaner, Y. Ma,
+  X. Zhu and J. Ajo-Franklin (2026), *Seismological Research Letters* 97(6),
+  3947-3962, doi:[10.1785/0220250255](https://doi.org/10.1785/0220250255). The P
+  and S labels on the DAS channels start from times predicted with their event
+  catalogue and velocity model (Geothermal Data Repository,
+  [submission 1744](https://gdr.openei.org/submissions/1744), CC BY 4.0) and were
+  refined with automatic pickers, not by an analyst.
 - **MiDAS**, the Milun Fault Drilling and All-inclusive Sensing project of Academia
   Sinica and National Central University, Hualien, Taiwan: records of the borehole
   seismometers of holes A and B, with manual P and S picks.
