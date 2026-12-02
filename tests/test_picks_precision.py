@@ -1,4 +1,4 @@
-"""picks_to_dataframe writes full-precision values and the opt-in WA_mm_E/N/Z columns (0.1.8)."""
+"""picks_to_dataframe writes full-precision values and the opt-in WA_mm_E/N/Z columns."""
 import io
 
 import numpy as np

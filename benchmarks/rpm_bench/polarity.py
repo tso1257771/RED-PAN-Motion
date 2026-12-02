@@ -1,5 +1,5 @@
 """CEED first-motion polarity benchmark helpers (Table V). The logic is copied unchanged from the
-harness that produced the manuscript numbers (``benchmark_ceed_polarity_v13_xl.py``).
+harness that produced the manuscript numbers.
 
 Per record: one window of 9,000 samples centred on the catalog P (zero-filled past the record),
 no filter, per-channel z-score for the picker/detector input, raw vertical scaled by its maximum

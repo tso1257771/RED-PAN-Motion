@@ -64,7 +64,7 @@ from scipy.signal import find_peaks
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 90 s models (eew_dynamic_pred_v49.py)
+# 90 s models (the 90 s dynamic-prediction script)
 # ──────────────────────────────────────────────────────────────────────────
 def collect_station_windows_eq(datadir, sta_ids, pred_npts=9000):
     """Windows ending from 1 s before to 5 s after P, every 0.05 s, for each station of an event.

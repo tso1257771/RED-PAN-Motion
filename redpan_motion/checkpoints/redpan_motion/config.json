@@ -1,7 +1,7 @@
 {
-  "_comment": "RP90-Motion v49, the shipped redpan_motion checkpoint: nb_filters [8,16,24,32,40], 543,840 parameters, trained from scratch on nine datasets with CEED_SC's MOSAIC files included; their traces are sampled under the MMWA and EEWA categories.",
+  "_comment": "RP90-Motion, the shipped redpan_motion checkpoint: nb_filters [8,16,24,32,40], 543,840 parameters, trained from scratch on nine datasets with CEED_SC's MOSAIC files included; their traces are sampled under the MMWA and EEWA categories.",
   "_inference_note": "Output is (picker, polarity with 3 channels, detector); pass the raw vertical as z_raw.",
-  "output_dir": "experiment/rp90_motion_xl_polv49",
+  "output_dir": "experiment/redpan_motion",
   "model_type": "mtan_r2unet_rp90_motion_xl",
   "input_size": [
     9000,

@@ -85,7 +85,7 @@ def load(data_glob, xml=None):
     # served by FDSN / the GeoNet S3 archive start each channel at its own record
     # boundary, i.e. the three traces can begin up to a few seconds apart; without
     # this, a channel starting later than st[0] has every sample mis-timed by that
-    # offset (seen as +-1-3 s pick errors against GeoNet, 2026-10-20). Hourly files
+    # offset (seen as +-1-3 s pick errors against GeoNet). Hourly files
     # cut to a common window (the SAC archive) are unaffected.
     # When two channel codes map to the same component row (HH1 and HHN on a renaming
     # day, a stub next to the real channel), keep the trace with the most real samples

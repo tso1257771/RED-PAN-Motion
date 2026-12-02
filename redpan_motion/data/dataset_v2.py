@@ -544,7 +544,7 @@ class MultiDatasetH5(Dataset):
         #   {"TW":["noise"], "INSTANCE":["noise"], ...}  (CEED_NC, CEED_SC absent)
         self.dataset_categories: Dict[str, List[str]] = dataset_categories or {}
         # Normalization mode for the picker/detector input branch.
-        # 'zscore'  = global per-channel z-score (legacy, v3-v15)
+        # 'zscore'  = global per-channel z-score (the default)
         # 'moving'  = sliding-window per-time normalize (PhaseNet+ / EQNet style)
         # The polarity branch (z_raw) is unaffected — always uses raw scaled Z.
         if normalize_mode not in ('zscore', 'moving'):
@@ -712,7 +712,7 @@ class MultiDatasetH5(Dataset):
                     if is_noise:
                         p, s = -1, -1
 
-                    # Ponly / Sonly edge-position filter (v16 addition):
+                    # Ponly / Sonly edge-position filter:
                     # Keep ONLY samples where the labeled pick lands within
                     # the first/last 5 seconds (500 samples @ 100 Hz) of the
                     # window. Semantics:

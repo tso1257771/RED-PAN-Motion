@@ -3,7 +3,7 @@
 Two code paths, each with the logic copied unchanged from the script that produced the
 manuscript values:
 
-* 90 s models (Edge-RED-PAN-Motion, RED-PAN-Motion): ``eew_dynamic_pred_v49.py`` — windows padded
+* 90 s models (Edge-RED-PAN-Motion, RED-PAN-Motion): the 90 s dynamic-prediction script — windows padded
   with the pre-P median, per-channel demean + z-score, raw-Z polarity input, no filter.
 * 60 s RED-PAN: ``P01_tf60_*.py`` / ``P02_tf60_*.py`` of the original RED-PAN dynamic-prediction
   benchmark — ``sac_len_complement`` and ``stream_standardize`` from ``REDPAN_tools.data_utils``
@@ -69,7 +69,7 @@ def list_noise_subdirs(data_dir):
 
 
 # ──────────────────────────────────────────────────────────────────────────
-# 90 s path (eew_dynamic_pred_v49.py, run with --highpass 0)
+# 90 s path (the 90 s dynamic-prediction script, run with --highpass 0)
 # ──────────────────────────────────────────────────────────────────────────
 def compute_pre_p_medians(stream, gt_p_utc, fs=100.0, min_samples=100):
     """Per-channel median of the PRE-P portion of the trace — the actual noise
@@ -112,7 +112,7 @@ def pad_and_zscore(stream, wf_stt, wf_ent, pad_values, target_npts=9000, fs=100.
         lo = max(0, offset_pt)
         hi = min(target_npts, offset_pt + n)
         data[ci, lo:hi] = tr.data[: hi - lo]
-    # per-channel demean + zscore (matches v49 training-time normalization)
+    # per-channel demean + zscore (matches the training normalization of redpan_motion)
     data -= data.mean(axis=1, keepdims=True)
     std = data.std(axis=1, keepdims=True)
     std = np.where(std > 1e-8, std, 1.0)

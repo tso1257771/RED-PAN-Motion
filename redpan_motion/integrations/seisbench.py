@@ -599,7 +599,7 @@ class RedpanSB90s(_RedpanSBBase):
         "edge_rp90": "build_edge_rp90",
     }
     SP_TABLES: ClassVar[dict[str, str]] = {
-        "redpan_motion": "rp90_motion_v49",
+        "redpan_motion": "redpan_motion",
         "edge_rp90": "edge_rp90",
     }
     LABELS: ClassVar[tuple[str, ...]] = (

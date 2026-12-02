@@ -48,7 +48,7 @@ print(f"{sid}   {npts * dt:.0f} s @ {1 / dt:.0f} Hz")
 device = "cuda" if torch.cuda.is_available() else "cpu"
 pred = REDPANPredictor.from_checkpoint(args.ckpt, device=device)
 
-# 3. preprocess: demean + 4th-order 1 Hz highpass per channel (matches v49 training;
+# 3. preprocess: demean + 4th-order 1 Hz highpass per channel (matches the training of redpan_motion;
 #    benchmarks best vs raw and the 3-45 bandpass — better picks/detection/polarity +
 #    fewer noise FP). Inlined so the template is explicit (same as redpan_motion.highpass).
 nyq = 0.5 / dt

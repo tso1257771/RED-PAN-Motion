@@ -23,8 +23,8 @@ Thresholds were fit by a joint (mask-mean-gated) sweep, per S-P bin and macro-av
 test datasets, with the EXACT inside-mask JOINT noise false-positive (a noise trace counts only if
 mask-mean AND inside-max-P AND inside-max-S all fire, read only WITHIN each trigger).
 
-Re-fit on 2026-10-07 (RED-PAN-Motion manuscript re-run, ``RERUN_REDPAN_RESULTS.md`` Section 12)
-on records held out from training of the 90 s models:
+The tables of the three 100 Hz models were fit on records held out from training of the 90 s
+models:
 
 - EQ: the test splits of CEED-NC, CEED-SC, CREW (never in training at all), INSTANCE, ROMPLUS,
   STEAD and TW, plus the GeoNet 2013-2014 holdout (GeoNet has no test split, and its validation
@@ -32,16 +32,19 @@ on records held out from training of the 90 s models:
 - Noise: 5 held-out pools, 92,213 traces: the official STEAD test noise (``test.npy``) and the
   GeoNet, INSTANCE, RockNet and TW test noise.
 
-The tables shipped up to 0.1.3 were fit with STEAD *training* traces among the earthquakes of the
-two 90 s models and with the STEAD validation noise. ``CEED_val`` is excluded: CEED has no noise
-category, its "drop_noise" traces are labelled earthquakes (P & S picks). Update ``_TABLES``
-in one place if re-fit.
+``CEED_val`` is excluded: CEED has no noise category, its "drop_noise" traces are labelled
+earthquakes (P & S picks). Update ``_TABLES`` in one place if re-fit.
 
 The ``redpan_60s`` table is fit for the shipped ``REDPAN_60s_240107`` checkpoint on both its
-earthquakes and its noise (the 0.1.3 table mixed 240107 earthquakes with noise from a different
-port, RP60_03), on the same held-out earthquake sets and noise pool as the other two tables
-(``RERUN_REDPAN_RESULTS.md`` Section 17). RED-PAN was trained on Taiwan and STEAD data, and 240107 also on Romanian data, so its TW, STEAD and
-ROMPLUS records are not guaranteed to be held out from its training.
+earthquakes and its noise, on the same held-out earthquake sets and noise pool as the other two
+tables. RED-PAN was trained on Taiwan and STEAD data, and 240107 also on Romanian data, so its TW,
+STEAD and ROMPLUS records are not guaranteed to be held out from its training.
+
+The ``redpan60_microseismic`` entry is one gate, (0.5, 0.6, 0.4), for every trigger. It was fit
+on validation records of that checkpoint (AMBER and FORGE at 2 and 1 kHz, MiDAS manual picks at
+1000 to 100 Hz, STEAD earthquakes, AMBER and STEAD noise). Its durations are in nominal seconds,
+100 samples of the record at any rate, because the model reads kHz records without resampling.
+The table by S-P bin fitted with it is ``sp_thresholds.json`` in the checkpoint directory.
 """
 from __future__ import annotations
 
@@ -69,7 +72,7 @@ _TABLES: Dict[str, Dict[str, Union[Tuple[float, float, float], List[Tuple[float,
         "bins": [(0.60, 0.20, 0.20), (0.70, 0.20, 0.20), (0.80, 0.10, 0.10),
                  (0.90, 0.10, 0.10), (0.90, 0.10, 0.10)],
     },
-    "rp90_motion_v49": {
+    "redpan_motion": {
         "default": (0.80, 0.20, 0.20),
         "bins": [(0.60, 0.40, 0.20), (0.80, 0.20, 0.20), (0.90, 0.10, 0.20),
                  (0.90, 0.10, 0.20), (0.90, 0.10, 0.10)],
@@ -79,14 +82,20 @@ _TABLES: Dict[str, Dict[str, Union[Tuple[float, float, float], List[Tuple[float,
         "bins": [(0.60, 0.40, 0.20), (0.70, 0.30, 0.20), (0.90, 0.30, 0.10),
                  (0.90, 0.30, 0.10), (0.90, 0.30, 0.10)],
     },
+    "redpan60_microseismic": {
+        "default": (0.50, 0.60, 0.40),
+        "bins": [(0.50, 0.60, 0.40)] * 5,
+    },
 }
 
 # model_type / class-name aliases -> canonical table key
+# ("rp90_motion_v49" and "v49" are the names of the redpan_motion table before 0.2.0.)
 _ALIASES: Dict[str, str] = {
     "edge_rp90": "edge_rp90", "edge_rp90_v1": "edge_rp90", "edgerp90": "edge_rp90",
-    "rp90_motion_v49": "rp90_motion_v49", "mtan_r2unet_rp90_motion": "rp90_motion_v49",
-    "rp90_motion": "rp90_motion_v49", "v49": "rp90_motion_v49",
+    "redpan_motion": "redpan_motion", "mtan_r2unet_rp90_motion": "redpan_motion",
+    "rp90_motion": "redpan_motion", "rp90_motion_v49": "redpan_motion", "v49": "redpan_motion",
     "redpan_60s": "redpan_60s", "redpan60s": "redpan_60s", "redpan_tf60": "redpan_60s",
+    "redpan60_microseismic": "redpan60_microseismic",
 }
 
 ThreshTriple = Tuple[float, float, float]

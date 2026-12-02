@@ -1,6 +1,6 @@
 """CLI: single-station inference -> redpan_picks CSV.
 
-Thin wrapper over the redpan_motion package (no sys.path hacks). The real logic
+A thin wrapper over the redpan_motion package. The real logic
 lives in `redpan_motion.waveform_io` (load / bandpass) and `redpan_motion.picks`
 (mask-detection pairing + DataFrame). For batch/archive runs use
 `scripts/daily_inference.py`; for interactive use see `notebooks/daily_inference.py`.

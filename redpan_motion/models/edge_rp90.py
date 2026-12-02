@@ -4,7 +4,7 @@ EdgeRP90 — the edge-deployable 90 s multi-task seismic model (``edge_rp90_v1``
 A partial/depthwise-separable 1-D encoder → dilated-TCN neck → decoder with
 **additive** skips, **neck-only** squeeze-excitation, and a cheap **sign-split**
 raw-Z polarity branch. Same task and output contract as the production
-``MTAN_R2UNet_RP90_Motion`` (v49):
+``MTAN_R2UNet_RP90_Motion`` (``redpan_motion``):
 
   - Picker:   (B, 3, T) — P / S / Noise           (softmax)
   - Polarity: (B, 3, T) — first-motion [N, U, D]   (softmax)
@@ -421,7 +421,7 @@ def build_edge_rp90(
     **_ignored,
 ) -> EdgeRP90:
     """Build the EdgeRP90 model. Extra kwargs are ignored so the same config dict
-    that builds the v49 model (with its polarity-stream keys) can be reused."""
+    that builds the redpan_motion model (with its polarity-stream keys) can be reused."""
     model = EdgeRP90(
         input_size=input_size,
         block=block,

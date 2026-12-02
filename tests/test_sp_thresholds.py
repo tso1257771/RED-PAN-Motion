@@ -12,13 +12,17 @@ from redpan_motion.picks import detect_events_joint
 
 # ---------- table / mapping ----------
 def test_available_and_resolve():
-    assert set(available_models()) == {"edge_rp90", "rp90_motion_v49", "redpan_60s"}
+    assert set(available_models()) == {"edge_rp90", "redpan_motion", "redpan_60s",
+                                       "redpan60_microseismic"}
     assert resolve_table(None) is None and resolve_table(False) is None
     assert resolve_table("edge_rp90")["default"] == (0.80, 0.20, 0.20)
     # class-name / model_type aliases (case-insensitive)
     assert resolve_table("EdgeRP90") is resolve_table("edge_rp90")
     assert resolve_table("Redpan60s") is resolve_table("redpan_60s")
-    assert resolve_table("MTAN_R2UNet_RP90_Motion") is resolve_table("rp90_motion_v49")
+    assert resolve_table("MTAN_R2UNet_RP90_Motion") is resolve_table("redpan_motion")
+    # the names of the redpan_motion table before 0.2.0
+    assert resolve_table("redpan_motion") is resolve_table("redpan_motion")
+    assert resolve_table("v49") is resolve_table("redpan_motion")
 
 
 def test_resolve_errors_and_custom_dict():
@@ -37,7 +41,7 @@ def test_duration_binning():
 
 
 def test_params_by_duration_and_floor():
-    t = resolve_table("rp90_motion_v49")
+    t = resolve_table("redpan_motion")
     assert params_for_duration(3, t) == (0.60, 0.40, 0.20)     # near bin: low mask-mean, high P
     assert params_for_duration(30, t) == (0.90, 0.10, 0.10)    # far bin: high mask-mean, low P
     # floor = min over all bins+default; used so candidate peaks aren't pre-filtered
@@ -58,14 +62,14 @@ def test_adaptive_backward_compat_none():
 
 
 def test_adaptive_drops_pick_below_bin_threshold():
-    # near event (~5 s trigger -> [0,5)); v49 near-bin P=0.40. A P peak of 0.35 passes the
+    # near event (~5 s trigger -> [0,5)); redpan_motion near-bin P=0.40. A P peak of 0.35 passes the
     # FIXED floor (0.30) but must be dropped by the adaptive bin threshold (0.40). The strong
     # mask (mean ~0.94) clears the near-bin mask-mean gate (0.60), isolating the P drop.
     p, s, mask = _trace()
     mask[1000:1500] = 0.95; p[1010] = 0.35; s[1450] = 0.85
     fixed = detect_events_joint(p, s, mask, 0.01, 0.30, 0.20, 0.50)
     adapt = detect_events_joint(p, s, mask, 0.01, 0.30, 0.20, 0.50,
-                                sp_thresholds=resolve_table("rp90_motion_v49"))
+                                sp_thresholds=resolve_table("redpan_motion"))
     assert len(fixed) == 1 and len(adapt) == 0
 
 

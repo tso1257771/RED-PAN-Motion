@@ -1,18 +1,18 @@
 {
-  "_comment": "RP90-Motion v45: nb_filters [6,12,18,24,32] with a deeper polarity head, trained from scratch, about 331 k parameters. An earlier configuration: the shipped redpan_motion checkpoint (v49) records its own in redpan_motion/checkpoints/redpan_motion/config.json.",
+  "_comment": "RP90-Motion, the shipped redpan_motion checkpoint: nb_filters [8,16,24,32,40], 543,840 parameters, trained from scratch on nine datasets with CEED_SC's MOSAIC files included; their traces are sampled under the MMWA and EEWA categories.",
   "_inference_note": "Output is (picker, polarity with 3 channels, detector); pass the raw vertical as z_raw.",
-  "output_dir": "experiment/rp90_motion_xl_polv45",
+  "output_dir": "experiment/redpan_motion",
   "model_type": "mtan_r2unet_rp90_motion_xl",
   "input_size": [
     9000,
     3
   ],
   "nb_filters": [
-    6,
-    12,
-    18,
+    8,
+    16,
     24,
-    32
+    32,
+    40
   ],
   "strides": [
     5,
@@ -97,7 +97,8 @@
       "MMWA"
     ],
     "CEED_SC": [
-      "singleEQ"
+      "singleEQ",
+      "MOSAIC"
     ],
     "INSTANCE": [
       "singleEQ",
@@ -135,7 +136,7 @@
   ],
   "normalize_mode": "zscore",
   "epochs": 100,
-  "batch_size": 64,
+  "batch_size": 48,
   "lr": 0.0001,
   "min_lr": 1e-05,
   "weight_decay": 0.0001,
@@ -161,16 +162,16 @@
     "EEWA": 0.025,
     "MMWA": 0.025
   },
-  "_comment_category_weights": "Equal weights across the single-event S-P bins; polarity_loss_weight 0.2.",
+  "_comment_category_weights": "Equal weights across the single-event S-P bins; EEWA and MMWA 0.025 each, which also covers the MOSAIC traces.",
   "samples_per_epoch": 600000,
-  "val_samples_per_epoch": 40000,
+  "val_samples_per_epoch": 80000,
   "amp": true,
   "amp_dtype": "auto",
   "log_every": 200,
   "save_every": 5,
   "patience": 40,
   "min_delta": 0.0001,
-  "seed": 42,
+  "seed": 49,
   "resume": null,
   "resume_optimizer": false,
   "resume_scheduler": false,

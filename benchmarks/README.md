@@ -279,7 +279,7 @@ benchmark PC before the revision, with the first-submission options:
 - **Scorers on the archived outputs** reproduce the published values exactly: Table II (24 cells with
   GeoNet on the 2013–2014 holdout, macros, n, joint FP, detector-trigger counts), Table III (42 cells,
   CREW recall), the S-P threshold table of the first submission (its Table IV) and the four package
-  S-P tables (`edge_rp90`, `rp90_motion_v49`, `redpan_60s` for the paper model and for 240107),
+  S-P tables (`edge_rp90`, `redpan_motion`, `redpan_60s` for the paper model and for 240107),
   Fig. 3 (35 rows: F1, recall, n, thresholds), Section II-E (trigger count, correlations, bin
   medians), the CEED polarity table of the first submission (its Table V; 16 cells, McNemar counts
   and p), the streaming replay (best F1 and fire-ASAP delays on the full noise and on the 800

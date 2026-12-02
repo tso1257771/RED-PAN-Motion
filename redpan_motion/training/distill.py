@@ -37,7 +37,7 @@ _EPS = 1e-8
 
 
 def load_teachers(checkpoint_paths: Sequence[str], device: str = "cuda"):
-    """Load frozen teacher models (v49 / large / xlarge) for distillation.
+    """Load frozen teacher models (90 s checkpoints of several widths) for distillation.
 
     Uses ``REDPANPredictor.from_checkpoint`` so each teacher rebuilds its exact
     architecture (different nb_filters per ladder rung) from its sibling config.
@@ -179,7 +179,7 @@ class DistillLossWrapper(nn.Module):
         t_det = [t[2] for t in teacher_outs]
         pick_soft = _ensemble(t_pick, [1.0] * len(t_pick))            # equal
         pol_soft = _ensemble(t_pol, [1.0] * len(t_pol))              # equal
-        det_soft = _ensemble(t_det, self.det_w)                      # v49-anchored
+        det_soft = _ensemble(t_det, self.det_w)                      # first teacher weighted most
 
         # KD is trusted ONLY on event traces (noise clamp): keep = has_event.
         keep = has_event

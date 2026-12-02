@@ -117,15 +117,15 @@ def build_datasets(cfg, rank=0):
     if rank == 0 and polarity_oversample > 1.0:
         logger.info(f"polarity_oversample={polarity_oversample} (train only)")
 
-    # Per-dataset highpass + category exclusion (v4 additions).
+    # Per-dataset highpass + category exclusion.
     dataset_hp_freqs = cfg.get("dataset_hp_freqs", {}) or {}
     exclude_categories = cfg.get("exclude_categories", []) or []
-    # Per-dataset category whitelist (v19 addition). Format:
+    # Per-dataset category whitelist. Format:
     #   {ds_name: [allowed_file_cats]}. Datasets absent → no filter.
     # Use to keep CEED full while restricting other sources to noise only.
     dataset_categories = cfg.get("dataset_categories", {}) or {}
-    # Normalization mode (v16 addition: 'moving' for PhaseNet+/EQNet-style
-    # sliding-window normalization; 'zscore' for legacy global z-score).
+    # Normalization mode: 'moving' for PhaseNet+/EQNet-style sliding-window
+    # normalization; 'zscore' (default) for a global z-score per channel.
     normalize_mode = cfg.get("normalize_mode", "zscore")
     moving_filter_size = int(cfg.get("moving_filter_size", 1024))
     if rank == 0:
