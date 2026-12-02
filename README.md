@@ -327,9 +327,17 @@ pytest tests/ -v
   catalogue and velocity model (Geothermal Data Repository,
   [submission 1744](https://gdr.openei.org/submissions/1744), CC BY 4.0) and were
   refined with automatic pickers, not by an analyst.
-- **MiDAS**, the Milun Fault Drilling and All-inclusive Sensing project of Academia
-  Sinica and National Central University, Hualien, Taiwan: records of the borehole
-  seismometers of holes A and B, with manual P and S picks.
+- **MiDAS**, the Milun Fault Drilling and All-inclusive Sensing project, Hualien,
+  Taiwan, operated by the Institute of Earth Sciences, Academia Sinica: records of
+  the borehole seismometers of holes A and B, with manual P and S picks. K.-F. Ma
+  (2023), The Milun fault Drilling and All-inclusive Sensing (MiDAS) project,
+  International Federation of Digital Seismograph Networks,
+  doi:[10.7914/k56t-4215](https://doi.org/10.7914/k56t-4215). K.-F. Ma,
+  S. von Specht, L.-W. Kuo, H.-H. Huang, C.-R. Lin, C.-J. Lin, C.-S. Ku, E.-S. Wu,
+  C.-Y. Wang, W.-Y. Chang and P. Jousset (2024), Broad-band strain amplification in
+  an asymmetric fault zone observed from borehole optical fiber and core,
+  *Communications Earth & Environment* 5, 402,
+  doi:[10.1038/s43247-024-01558-6](https://doi.org/10.1038/s43247-024-01558-6).
 - **STEAD**, the Stanford Earthquake Dataset, used as rehearsal: S. M. Mousavi,
   Y. Sheng, W. Zhu and G. C. Beroza (2019), *IEEE Access* 7, 179464-179476,
   doi:[10.1109/ACCESS.2019.2947848](https://doi.org/10.1109/ACCESS.2019.2947848).
