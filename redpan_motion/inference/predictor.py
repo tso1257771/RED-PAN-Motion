@@ -316,7 +316,8 @@ class REDPANPredictor:
 
         Args:
             checkpoint_path: Path to a .pt checkpoint, or the name of a shipped
-                one: 'redpan_60s', 'redpan_motion' or 'edge_rp90'.
+                one: 'redpan_60s', 'redpan_motion', 'edge_rp90' or
+                'redpan60_microseismic'.
             model_kwargs: Optional model init arguments (override config values).
             model_type: Explicit model type override ('edge_rp90_v1',
                 'redpan_60s', 'mtan_r2unet_rp90_motion' or 'mtan_r2unet').
@@ -440,6 +441,14 @@ class REDPANPredictor:
                 kwargs['pred_npts'] = int(isize[0])
             elif isinstance(isize, int):
                 kwargs['pred_npts'] = isize
+
+        # sp_adaptive_thresholds=True picks the table by model class, which is
+        # wrong for a fine-tune of a shipped architecture; such a checkpoint
+        # names its own table in config.json ("sp_table").
+        if kwargs.get('sp_adaptive_thresholds') is True:
+            _table = ckpt_config.get('sp_table') or file_config.get('sp_table')
+            if _table:
+                kwargs['sp_adaptive_thresholds'] = _table
 
         predictor = cls(model=model, **kwargs)
         # Match inference normalization to how the checkpoint was TRAINED: a model trained

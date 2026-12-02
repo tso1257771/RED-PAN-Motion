@@ -43,10 +43,10 @@ dev = ["pytest", "black", "ruff"]
 include = ["redpan_motion*"]
 exclude = ["tests*", "checkpoints*", "docs*", "scripts*"]
 
-# The released weights ship inside the package (about 5.4 MB); edge_rp90/final.pt
+# The released weights ship inside the package (about 7 MB); edge_rp90/final.pt
 # stays in the repository only.
 [tool.setuptools.package-data]
-"redpan_motion.checkpoints" = ["*/best.pt", "*/config.json"]
+"redpan_motion.checkpoints" = ["*/best.pt", "*/config.json", "*/sp_thresholds.json"]
 
 [tool.ruff]
 # The house style, measured rather than chosen: across redpan_motion/, 247

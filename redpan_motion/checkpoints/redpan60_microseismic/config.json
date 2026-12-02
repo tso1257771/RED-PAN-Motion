@@ -1,0 +1,157 @@
+{
+ "_comment": "RED-PAN 60 s (the shipped redpan_60s, REDPAN_60s_240107) fine-tuned for microseismic and very-near sources: FORGE 16B single-channel DAS (label version B, both phases), the AMBER downhole benchmark, the MiDAS manual picks of the borehole seismometers, and STEAD as rehearsal. Picker (P, S, noise) and detector; no polarity. Records at 1 kHz and 2 kHz are read without resampling: one sample is 0.01 s of model time. best.pt is epoch 55 of 100.",
+ "_inference_note": "Feed the record at its own sample rate with dt=0.01: demean, band-pass 1-45 Hz of model time (10-450 Hz at 1 kHz), z-score each channel of each 6000-sample window (sliding mode). Components horizontal, horizontal, vertical; a one-component record fills all three inputs. Gate each trigger with sp_thresholds 'redpan60_microseismic'.",
+ "sp_table": "redpan60_microseismic",
+ "model_type": "redpan_60s",
+ "input_size": [
+  6000,
+  3
+ ],
+ "nb_filters": [
+  6,
+  12,
+  18,
+  24,
+  30,
+  36
+ ],
+ "kernel_size": 7,
+ "stride_size": 5,
+ "upsize": 5,
+ "rrconv_time": 3,
+ "dropout_rate": 0.1,
+ "picker_classes": 3,
+ "detector_classes": 2,
+ "source_tf_checkpoint": "REDPAN_60s_240107",
+ "source_tf_sha256": "664c3023e9ca94659279d2264ee69f97db47668ef704157b9a8559a221031919",
+ "fine_tune": {
+  "train": {
+   "epochs": 100,
+   "batch": 64,
+   "lr": 0.0001,
+   "weight_decay": 0.0001,
+   "warmup_steps": 300,
+   "clip": 1.0,
+   "workers": 8,
+   "amp": true,
+   "dwa": true,
+   "max_steps": 0,
+   "seed": 0
+  },
+  "start_checkpoint": "redpan_60s",
+  "start_sha256": "460b9725309b6298f91ba5d00920b7b125d37c2ccb12f2edecb5f30a7a2414b3",
+  "best_epoch": 55,
+  "presentation": {
+   "rates_hz": [
+    2000,
+    1000
+   ],
+   "window_samples": 6000,
+   "p_window": [
+    0.05555555555555555,
+    0.8333333333333334
+   ],
+   "min_snr_db": 10.0,
+   "snr_gate": "FORGE, AMBER and MiDAS event records, train and dev, at every rate: each labelled arrival's peak over the pre-P noise RMS; a record failing at every rate is replaced by another of the plan; STEAD is not gated",
+   "decimation": "causal minimum-phase FIR: no energy before an arrival",
+   "event_mask": "10 samples before P to 15 samples after S, every source and rate",
+   "pad_loss": "noise",
+   "padding": "noise shaped like the record's quietest stretch before the first P, from the level of the record's end to the noise level, marked invalid"
+  },
+  "augment": {
+   "flip_prob": 0.5,
+   "noise_prob": 0.5,
+   "noise_frac": [
+    0.01,
+    0.15
+   ],
+   "colored_prob": 0.3,
+   "colored_frac": [
+    0.01,
+    0.1
+   ],
+   "colored_beta": [
+    0.5,
+    2.0
+   ],
+   "ponly_prob": 0.05,
+   "mosaic_prob": 0.05,
+   "applies_to": "training items only"
+  },
+  "forge": {
+   "label_version": "B",
+   "policy": "both",
+   "feed": "sum: the DAS channel in all three inputs",
+   "native_rate_hz": 1000,
+   "split_sha256": "ae8edc90cd57d0988df52df6115339104f136e13ac0e4a6d29437196e00f9053",
+   "drop_edge_ms": 1.0,
+   "train_channels": 55725,
+   "train_events": 368,
+   "pool_sha256": "b11373c196fa18826a1dc93ca08a21ad5b109880781a5ae30c115ae0bd2b80be",
+   "pool_applies_to": "train"
+  },
+  "amber": {
+   "native_rate_hz": 2000,
+   "components": "E, N, Z",
+   "split_sha256": "543a9827d1664a6eb3a50681631a47959b3383290b782e8f88b9ded2e7580e78",
+   "train_traces": 18709,
+   "train_events": 1829,
+   "train_noise_windows": 4350,
+   "train_noise_fraction": 0.4,
+   "dev_noise_fraction": 0.2
+  },
+  "stead": {
+   "native_rate_hz": 100,
+   "components": "E, N, Z",
+   "band_hz": [
+    1.0,
+    45.0
+   ],
+   "purpose": "rehearsal of RED-PAN 60 s's own task",
+   "split_rule": "test.npy is test (not read); earthquake traces sharing an event with it are excluded; the other events by RED-PAN-Motion's hash_split (salt STEAD-singleEQ-v1): train, val (dev here) and test (not read); one noise trace in 5 is dev, by CRC-32 of its name",
+   "test_ids_sha256": "65876e30dc693692809ebaa62da9a58f150b100d36a8fe45233ba5fbbffbcb56",
+   "traces": {
+    "dev": {
+     "earthquake_traces": 104015,
+     "earthquake_events": 53226,
+     "noise_traces": 42317
+    },
+    "excluded": {
+     "earthquake_traces": 236435,
+     "earthquake_events": 64820,
+     "noise_traces": 0
+    },
+    "test": {
+     "earthquake_traces": 207216,
+     "earthquake_events": 141336,
+     "noise_traces": 23526
+    },
+    "train": {
+     "earthquake_traces": 482565,
+     "earthquake_events": 247143,
+     "noise_traces": 169583
+    }
+   },
+   "train_noise_fraction": 0.4,
+   "dev_noise_fraction": 0.2
+  },
+  "midas": {
+   "native_rate_hz": 1000,
+   "components": "two horizontals and Z, read as E, N, Z",
+   "labels": "manual picks (picks_manual.csv), records with P and S",
+   "rates_hz": [
+    1000,
+    500,
+    250,
+    100
+   ],
+   "rate_rule": "a record is shown at a rate if S-P spans 50 samples or more there, both picks are written to within 5 samples, and no one-phase pick of the station can fall in the window; where S-P exceeds 1500 samples the event is placed anywhere it overlaps the window, and a coarser pick is used there too when its written unit is at most a third of the S-P, with every sample within half that unit plus 3 sigma of P and S left out of both losses",
+   "long_sp": true,
+   "split_sha256": "126d943223e5ecc0dbd419617a83bc8b990c91b75e2a5c79fdbc3a5a4471da72",
+   "split_rule": "by UTC day: from 2023-08-01 on test; earlier days in 20 blocks, 2/9/16 validation, 5/12/17 test; train events within 150 s of, or correlating at 0.9 or more with, a held-out event are excluded",
+   "train_records": 1787,
+   "train_events": 592,
+   "noise_records": 0
+  }
+ }
+}

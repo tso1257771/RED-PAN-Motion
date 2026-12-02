@@ -1,0 +1,64 @@
+{
+ "model": "redpan60_microseismic",
+ "use": "redpan_motion.sp_thresholds table 'redpan60_microseismic' is the one gate `default` for every trigger. For the table by S-P bin: detect_events_joint(p, s, detector, 0.01, p_thr, s_thr, det_thr, sp_thresholds={'default': tuple(default), 'bins': [tuple(b) for b in bins]})",
+ "gate": "(mean of the detector over the trigger, largest P inside it, largest S inside it); the trigger's duration picks the bin (redpan_motion.sp_thresholds.sp_bin_from_duration)",
+ "bin_labels_nominal_s": [
+  "[0,5)",
+  "[5,10)",
+  "[10,15)",
+  "[15,20)",
+  "[20,+)"
+ ],
+ "nominal_second": "100 samples of the record at any sample rate (0.1 s at 1 kHz)",
+ "chosen": "the single gate `default` for every trigger; the table by S-P bin (`bins`) is kept as fitted.",
+ "default": [
+  0.5,
+  0.6,
+  0.4
+ ],
+ "bins": [
+  [
+   0.4,
+   0.7,
+   0.6
+  ],
+  [
+   0.6,
+   0.6,
+   0.6
+  ],
+  [
+   0.6,
+   0.6,
+   0.5
+  ],
+  [
+   0.6,
+   0.6,
+   0.5
+  ],
+  [
+   0.8,
+   0.6,
+   0.4
+  ]
+ ],
+ "fit": {
+  "rule": "benchmarks/score_table4.py (sweep mask 0.2-0.9, P 0.1-0.7, S 0.1-0.6 per S-P bin, best macro joint F1), with a set's F1 = 2R / (R + 1 + rho * FPR)",
+  "rows": "validation only: AMBER and FORGE at 2 kHz and 1 kHz, MiDAS manual picks at 1000/500/250/100 Hz, 5,000 STEAD earthquakes; noise: AMBER validation noise (23,808 records at the two rates) and 5,000 STEAD validation noise records",
+  "validation_macro_f1": {
+   "default": 0.8688,
+   "[0,5)": 0.8947,
+   "[5,10)": 0.9203,
+   "[10,15)": 0.8692,
+   "[15,20)": 0.763,
+   "[20,+)": 0.486
+  },
+  "trigger_duration_minus_sp_nominal_s_median": {
+   "amber": 0.4,
+   "forge": 0.41,
+   "midas": 0.66,
+   "stead": 0.41
+  }
+ }
+}

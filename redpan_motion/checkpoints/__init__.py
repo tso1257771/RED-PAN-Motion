@@ -3,9 +3,11 @@
 Each ``<name>/`` directory holds ``best.pt`` and the ``config.json`` that
 rebuilds its architecture:
 
-    redpan_60s     RED-PAN 60 s, release REDPAN_60s_240107, ported to PyTorch
-    redpan_motion  the 90 s model with first-motion polarity
-    edge_rp90      the smaller 90 s model for edge devices
+    redpan_60s             RED-PAN 60 s, release REDPAN_60s_240107, ported to PyTorch
+    redpan_motion          the 90 s model with first-motion polarity
+    edge_rp90              the smaller 90 s model for edge devices
+    redpan60_microseismic  redpan_60s fine-tuned for microseismic and very-near
+                           sources; reads 1-2 kHz records without resampling
 
 ``REDPANPredictor.from_checkpoint`` and the SeisBench wrappers'
 ``from_redpan_checkpoint`` accept these names in place of a path. A bare name
@@ -17,7 +19,7 @@ from __future__ import annotations
 from pathlib import Path
 
 CHECKPOINT_DIR = Path(__file__).resolve().parent
-NAMES = ("redpan_60s", "redpan_motion", "edge_rp90")
+NAMES = ("redpan_60s", "redpan_motion", "edge_rp90", "redpan60_microseismic")
 
 
 def checkpoint_dir(name: str) -> Path:

@@ -11,8 +11,9 @@ so once RED-PAN speaks it, comparing against PhaseNet costs one line instead
 of an adapter each time, and SeisBench does the windowing, resampling and
 component ordering.
 
-All three checkpoints are wrapped: ``RedpanSB60s`` for the 60 s model and
-``RedpanSB90s`` for ``redpan_motion`` and ``edge_rp90``. Both derive from
+Every shipped checkpoint is wrapped: ``RedpanSB60s`` for the 60 s models
+(``redpan_60s`` and ``redpan60_microseismic``) and ``RedpanSB90s`` for
+``redpan_motion`` and ``edge_rp90``. Both derive from
 ``_RedpanSBBase``, and on every instance ``variant`` names the checkpoint,
 ``sp_table`` the threshold table it was fitted with, and ``has_polarity``
 whether it outputs first motion.
@@ -51,6 +52,7 @@ from __future__ import annotations
 import inspect
 import json
 import logging
+import warnings
 from pathlib import Path
 from typing import Any, ClassVar
 
@@ -278,6 +280,12 @@ class _RedpanSBBase(sbm.WaveformModel):
     LABELS: ClassVar[tuple[str, ...]] = ()
     #: window length in samples when a checkpoint's config does not state one
     DEFAULT_IN_SAMPLES: ClassVar[int] = 0
+    #: the variant of a checkpoint directory named after none of VARIANTS
+    #: (None: such a directory needs ``variant=``)
+    FALLBACK_VARIANT: ClassVar[str | None] = None
+    #: checkpoints trained on records read at their own sample rate, which
+    #: SeisBench's resampling to ``sampling_rate`` does not reproduce
+    NATIVE_RATE_VARIANTS: ClassVar[frozenset[str]] = frozenset()
 
     def __init__(
         self,
@@ -448,16 +456,16 @@ class _RedpanSBBase(sbm.WaveformModel):
     ) -> _RedpanSBBase:
         """Build from a checkpoint directory (``best.pt`` and ``config.json``),
         or from the name of a shipped checkpoint: ``redpan_60s``,
-        ``redpan_motion`` or ``edge_rp90``.
+        ``redpan_motion``, ``edge_rp90`` or ``redpan60_microseismic``.
 
         The architecture is rebuilt from the sibling ``config.json``,
         forwarding only the keys the builder accepts, the same rule
         ``REDPANPredictor.from_checkpoint`` follows, so the two paths cannot
         disagree about it.
 
-        ``variant`` defaults to the directory name. A class that wraps a
-        single checkpoint accepts any directory name, as the 60 s wrapper
-        always has; one that wraps several needs the name, or ``variant=``.
+        ``variant`` defaults to the directory name. The 60 s wrapper takes
+        any other directory name as ``redpan_60s``, as it always has; the 90 s
+        wrapper needs the name, or ``variant=``.
         """
         from .. import models as rpm
         from ..checkpoints import resolve
@@ -466,6 +474,8 @@ class _RedpanSBBase(sbm.WaveformModel):
         if variant is None:
             if d.name in cls.VARIANTS:
                 variant = d.name
+            elif cls.FALLBACK_VARIANT is not None:
+                variant = cls.FALLBACK_VARIANT
             elif len(cls.VARIANTS) == 1:
                 variant = next(iter(cls.VARIANTS))
             else:
@@ -491,6 +501,13 @@ class _RedpanSBBase(sbm.WaveformModel):
         state = _state_dict_from(ckpt)
         cls._complete_model_kwargs(model_kwargs, state, accepted)
 
+        if variant in cls.NATIVE_RATE_VARIANTS:
+            warnings.warn(
+                f"{variant} was trained on 1-2 kHz records read at their own rate. "
+                "SeisBench resamples every stream to the model rate, 100 Hz by default, "
+                "which suits 100 Hz earthquake records only; for kHz records use "
+                "REDPANPredictor on the record as it is (README).", stacklevel=2)
+
         obj = cls(variant=variant, in_samples=int(input_size[0]),
                   model_kwargs=model_kwargs)
         obj.model.load_state_dict(state)
@@ -501,7 +518,11 @@ class _RedpanSBBase(sbm.WaveformModel):
 
 
 class RedpanSB60s(_RedpanSBBase):
-    """The RED-PAN 60 s model (release REDPAN_60s_240107) behind the SeisBench interface.
+    """The RED-PAN 60 s models behind the SeisBench interface: release
+    REDPAN_60s_240107 (``redpan_60s``) and its microseismic fine-tune
+    (``redpan60_microseismic``). SeisBench resamples to ``sampling_rate``, so
+    the fine-tune is read here as a 100 Hz model; kHz records go through
+    ``REDPANPredictor`` at their own rate instead.
 
     Outputs four per-sample traces in ``labels`` order: P, S, N and Detection.
     The underlying model returns the picker as (B, 3, T) softmax over P/S/N
@@ -514,8 +535,16 @@ class RedpanSB60s(_RedpanSBBase):
     and ``CH_Z = 2``.
     """
 
-    VARIANTS: ClassVar[dict[str, str]] = {"redpan_60s": "build_redpan_60s"}
-    SP_TABLES: ClassVar[dict[str, str]] = {"redpan_60s": "redpan_60s"}
+    VARIANTS: ClassVar[dict[str, str]] = {
+        "redpan_60s": "build_redpan_60s",
+        "redpan60_microseismic": "build_redpan_60s",
+    }
+    SP_TABLES: ClassVar[dict[str, str]] = {
+        "redpan_60s": "redpan_60s",
+        "redpan60_microseismic": "redpan60_microseismic",
+    }
+    FALLBACK_VARIANT: ClassVar[str | None] = "redpan_60s"
+    NATIVE_RATE_VARIANTS: ClassVar[frozenset[str]] = frozenset({"redpan60_microseismic"})
     LABELS: ClassVar[tuple[str, ...]] = ("P", "S", "N", "Detection")
     DEFAULT_IN_SAMPLES: ClassVar[int] = 6000
 
