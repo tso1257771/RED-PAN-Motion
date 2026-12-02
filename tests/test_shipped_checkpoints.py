@@ -101,6 +101,7 @@ def test_microseismic_loads_its_own_threshold_table():
 
 def test_microseismic_gate_matches_its_threshold_file():
     import json
+
     from redpan_motion.sp_thresholds import resolve_table
     t = json.loads((checkpoint_dir("redpan60_microseismic") / "sp_thresholds.json").read_text())
     table = resolve_table("redpan60_microseismic")
