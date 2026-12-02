@@ -249,8 +249,7 @@ RED-PAN-Motion/
 │       └── device/         #   on-device latency, energy and INT8 (Jetson Nano)
 ├── benchmarks/             # the evaluation harness: archive builder, runners and
 │                           #   scorers for the paper's tables (benchmarks/README.md)
-├── notebooks/              # fdsn_inference.ipynb (FDSN download and picking),
-│                           #   daily_inference.py (a day archive, as Jupyter cells)
+├── notebooks/              # fdsn_inference.ipynb (FDSN download and picking)
 ├── edge_model_design/deploy/    # edge_rp90 exported to ONNX, fp32 and INT8
 ├── configs/                # training configs of redpan_motion and edge_rp90
 ├── tests/                  # pytest suite

@@ -3,7 +3,7 @@
 A thin wrapper over the redpan_motion package. The real logic
 lives in `redpan_motion.waveform_io` (load / bandpass) and `redpan_motion.picks`
 (mask-detection pairing + DataFrame). For batch/archive runs use
-`scripts/daily_inference.py`; for interactive use see `notebooks/daily_inference.py`.
+`scripts/daily/`; for an example on public data see `notebooks/fdsn_inference.ipynb`.
 
     python scripts/picks_to_csv.py --data 'day/*.sac' [--xml STA.xml] [--mode single|sliding]
 """

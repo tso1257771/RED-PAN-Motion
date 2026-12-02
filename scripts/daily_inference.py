@@ -3,9 +3,8 @@ original RED-PAN daily worker.
 
 For one day it iterates every 3-component instrument, runs single-forward-pass
 inference, applies mask-detection P-S pairing, and writes one redpan_picks CSV
-per instrument. A thin wrapper over the redpan_motion package;
-for cell-by-cell interactive use see ``notebooks/daily_inference.py``, and for
-many days in parallel, one process per day, see ``scripts/daily/``.
+per instrument. A thin wrapper over the redpan_motion package; for many days in
+parallel, one process per day, see ``scripts/daily/``.
 
 Input layout (a CWA-style day archive; the archive itself is not public):
     <datadir>/<NETDIR>/A/<YYYY>/<JJJ>/<STA>/<STA>.<NET>.<LOC>.<CHN>.<YYYY>.<JJJ>
