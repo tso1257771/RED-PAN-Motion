@@ -29,11 +29,25 @@ everything needed to run them:
 pip install "redpan_motion[seisbench] @ git+https://github.com/tso1257771/RED-PAN-Motion@v0.2.0"
 ```
 
-For development, from a clone:
+For development, from a clone, with [uv](https://docs.astral.sh/uv/):
 
 ```bash
 git clone https://github.com/tso1257771/RED-PAN-Motion
 cd RED-PAN-Motion
+uv sync                     # .venv with Python 3.12, the locked dependencies,
+                            #   pytest, ruff, seisbench and this package (editable)
+uv run pytest               # run a command inside .venv
+uv run python scripts/microseismic_inference.py --help
+uv run --with jupyter jupyter lab   # the notebooks; the kernel sees .venv
+```
+
+`uv.lock` fixes every version, so `uv sync` builds the same environment on any
+machine; `.python-version` selects Python 3.12. `uv sync --extra tf` adds
+TensorFlow. Torch comes from PyPI, whose Linux wheels include CUDA.
+
+Or with pip:
+
+```bash
 pip install -e .            # core (pure PyTorch)
 pip install -e ".[dev]"     # + pytest / black / ruff
 pip install -e ".[seisbench]"  # + seisbench, for redpan_motion.integrations.seisbench
@@ -304,7 +318,7 @@ memory on edge hardware.
 ## Tests
 
 ```bash
-pytest tests/ -v
+uv run pytest               # or, in an environment with the package: pytest tests/ -v
 ```
 
 ## Data credits

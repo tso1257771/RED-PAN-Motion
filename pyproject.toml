@@ -39,6 +39,11 @@ tf = ["tensorflow"]
 seisbench = ["seisbench>=0.5"]
 dev = ["pytest", "black", "ruff"]
 
+# uv: `uv sync` installs the package (editable), its dependencies and this group
+# into .venv, at the versions in uv.lock. seisbench is here so that no test skips.
+[dependency-groups]
+dev = ["pytest", "ruff", "seisbench>=0.5"]
+
 [tool.setuptools.packages.find]
 include = ["redpan_motion*"]
 exclude = ["tests*", "checkpoints*", "docs*", "scripts*"]
