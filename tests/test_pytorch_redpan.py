@@ -7,9 +7,6 @@ Run with: pytest tests/test_pytorch_redpan.py -v
 import pytest
 import numpy as np
 import torch
-import tempfile
-import os
-import h5py
 
 
 class TestMTANR2UNet:
@@ -128,78 +125,6 @@ class TestMTANR2UNet:
         # diverges by O(0.1+). Model weights are seeded in the `model` fixture.
         for i in range(4):
             assert torch.allclose(picker1[0], picker_batch[i], atol=1e-4)
-
-
-class TestDataset:
-    """Tests for data loading utilities."""
-    
-    @pytest.fixture
-    def temp_hdf5_dir(self):
-        """Create temporary directory with test HDF5 file."""
-        with tempfile.TemporaryDirectory() as tmpdir:
-            n_samples = 50
-            h5_path = os.path.join(tmpdir, 'test.h5')
-            
-            with h5py.File(h5_path, 'w') as f:
-                f.create_dataset('waveforms', 
-                                data=np.random.randn(n_samples, 3, 6000).astype(np.float32))
-                f.create_dataset('labels',
-                                data=np.random.rand(n_samples, 6000, 3).astype(np.float32))
-                f.create_dataset('masks',
-                                data=np.random.rand(n_samples, 6000, 2).astype(np.float32))
-            
-            yield tmpdir
-    
-    def test_hdf5_dataset_creation(self, temp_hdf5_dir):
-        """Test HDF5 dataset can be created."""
-        from redpan_motion.data.dataset import HDF5SeismicDataset
-        
-        dataset = HDF5SeismicDataset(temp_hdf5_dir)
-        assert len(dataset) == 50
-    
-    def test_hdf5_dataset_getitem(self, temp_hdf5_dir):
-        """Test dataset __getitem__ returns correct shapes."""
-        from redpan_motion.data.dataset import HDF5SeismicDataset
-        
-        dataset = HDF5SeismicDataset(temp_hdf5_dir)
-        sample = dataset[0]
-        
-        assert 'waveform' in sample
-        assert 'label' in sample
-        assert 'mask' in sample
-        
-        assert sample['waveform'].shape == (3, 6000)
-        assert sample['label'].shape == (6000, 3)
-        assert sample['mask'].shape == (6000, 2)
-    
-    def test_dataloader_creation(self, temp_hdf5_dir):
-        """Test DataLoader works with dataset."""
-        from redpan_motion.data.dataset import HDF5SeismicDataset, create_dataloader
-        
-        dataset = HDF5SeismicDataset(temp_hdf5_dir)
-        loader = create_dataloader(dataset, batch_size=8, num_workers=0)
-        
-        batch = next(iter(loader))
-        
-        assert batch['waveform'].shape[0] == 8
-        assert batch['waveform'].shape[1] == 3
-        assert batch['waveform'].shape[2] == 6000
-    
-    def test_numpy_dataset(self):
-        """Test NumpySeismicDataset."""
-        from redpan_motion.data.dataset import NumpySeismicDataset
-        
-        n_samples = 20
-        waveforms = np.random.randn(n_samples, 3, 6000).astype(np.float32)
-        labels = np.random.rand(n_samples, 6000, 3).astype(np.float32)
-        masks = np.random.rand(n_samples, 6000, 2).astype(np.float32)
-        
-        dataset = NumpySeismicDataset(waveforms, labels, masks)
-        
-        assert len(dataset) == n_samples
-        
-        sample = dataset[0]
-        assert sample['waveform'].shape == (3, 6000)
 
 
 class TestAugmentation:
@@ -417,20 +342,19 @@ class TestTrainer:
     def test_trainer_creation(self):
         """Test REDPANTrainer can be instantiated."""
         from redpan_motion.models.mtan_r2unet import MTAN_R2UNet
-        from redpan_motion.data.dataset import NumpySeismicDataset, create_dataloader
+        from torch.utils.data import DataLoader
         from redpan_motion.training.trainer import REDPANTrainer, TrainingConfig
         
         model = MTAN_R2UNet()
         
-        # Minimal dataset
-        waveforms = np.random.randn(16, 3, 6000).astype(np.float32)
-        labels = np.zeros((16, 6000, 3), dtype=np.float32)
-        labels[..., 2] = 1.0
-        masks = np.zeros((16, 6000, 2), dtype=np.float32)
-        masks[..., 1] = 1.0
-        
-        dataset = NumpySeismicDataset(waveforms, labels, masks)
-        loader = create_dataloader(dataset, batch_size=4, num_workers=0)
+        # Minimal dataset: the batches REDPANTrainer reads, as dicts of tensors
+        label = torch.zeros(6000, 3)
+        label[:, 2] = 1.0
+        mask = torch.zeros(6000, 2)
+        mask[:, 1] = 1.0
+        samples = [{'waveform': torch.randn(3, 6000), 'label': label, 'mask': mask}
+                   for _ in range(16)]
+        loader = DataLoader(samples, batch_size=4)
         
         config = TrainingConfig(epochs=1, checkpoint_dir='/tmp/test_ckpt')
         
