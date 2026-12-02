@@ -174,7 +174,8 @@ Limits:
 - It has no polarity head.
 
 The fine-tuning code is not part of this repository. The checkpoint's
-`config.json` records the training sets, splits and settings.
+`config.json` records the training sets, splits and settings, and
+[Data credits](#data-credits) lists the data.
 
 ## Pretrained checkpoints
 
@@ -306,6 +307,31 @@ memory on edge hardware.
 ```bash
 pytest tests/ -v
 ```
+
+## Data credits
+
+`redpan60_microseismic` was fine-tuned on these data:
+
+- **AMBER**, the AI-Ready Downhole Microseismic Benchmark Database: three-component
+  downhole geophone records from ten datasets. Leung et al. (2026), *Seismological
+  Research Letters*, doi:[10.1785/0220260134](https://doi.org/10.1785/0220260134).
+  Data: J. Verdon, C. S. Y. Lim, K. Leung, S. Lapins, G. Rodríguez-Pradilla, E. Read
+  and M. Werner, Zenodo,
+  doi:[10.5281/zenodo.18944111](https://doi.org/10.5281/zenodo.18944111), CC BY 4.0.
+- **Utah FORGE**, U.S. Department of Energy (project EE0007080): DAS records of well
+  16B during the April 2024 stimulation, from the FOGMORE project (Utah FORGE
+  project 3-2417). Event times come from the DAS microseismic event catalogue of
+  I. Vera Rodriguez, D. Podrasky, C. Maldaner, T. Coleman, Y. Ma and
+  J. Ajo-Franklin (2025), Geothermal Data Repository,
+  [submission 1744](https://gdr.openei.org/submissions/1744), CC BY 4.0. The P and
+  S labels on the DAS channels were made from those times with automatic pickers,
+  not by an analyst.
+- **MiDAS**, the Milun Fault Drilling and All-inclusive Sensing project of Academia
+  Sinica and National Central University, Hualien, Taiwan: records of the borehole
+  seismometers of holes A and B, with manual P and S picks.
+- **STEAD**, the Stanford Earthquake Dataset, used as rehearsal: S. M. Mousavi,
+  Y. Sheng, W. Zhu and G. C. Beroza (2019), *IEEE Access* 7, 179464-179476,
+  doi:[10.1109/ACCESS.2019.2947848](https://doi.org/10.1109/ACCESS.2019.2947848).
 
 ## Citation
 
