@@ -48,4 +48,4 @@ __all__ = [
     'sensor_type', 'CHN_FALLBACKS',
 ]
 
-__version__ = '0.1.9'
+__version__ = '0.2.0'

@@ -4,13 +4,15 @@ title: "RED-PAN-Motion: multi-task earthquake detection, phase picking and first
 abstract: >-
   A pure-PyTorch multi-task MTAN R2U-Net that jointly performs earthquake
   detection, P and S phase picking, and first-motion polarity on 90-second
-  three-component seismic windows at 100 Hz. Ships three pretrained
+  three-component seismic windows at 100 Hz. Ships four pretrained
   checkpoints: the RED-PAN 60 s release of 2024-01-07 (REDPAN_60s_240107), ported
-  to PyTorch, the 90 s RP90-Motion model, and EdgeRP90 for edge deployment.
+  to PyTorch, the 90 s RP90-Motion model, EdgeRP90 for edge deployment, and a
+  RED-PAN 60 s fine-tune for microseismic and very-near sources that reads
+  1-2 kHz records without resampling.
 type: software
 license: MIT
-version: 0.1.3
-date-released: 2026-09-29
+version: 0.2.0
+date-released: 2026-12-02
 repository-code: "https://github.com/tso1257771/RED-PAN-Motion"
 keywords:
   - seismology

@@ -22,11 +22,11 @@ first motion.
 
 ## Install
 
-The package includes the three pretrained checkpoints, so one line installs
+The package includes the four pretrained checkpoints, so one line installs
 everything needed to run them:
 
 ```bash
-pip install "redpan_motion[seisbench] @ git+https://github.com/tso1257771/RED-PAN-Motion@v0.1.3"
+pip install "redpan_motion[seisbench] @ git+https://github.com/tso1257771/RED-PAN-Motion@v0.2.0"
 ```
 
 For development, from a clone:
@@ -47,7 +47,8 @@ lazy and live only inside the optional helpers that convert weights.
 ## Quick start
 
 `REDPANPredictor.from_checkpoint` takes the name of a shipped checkpoint
-(`redpan_60s`, `redpan_motion` or `edge_rp90`) or a path to a `.pt` file. It
+(`redpan_60s`, `redpan_motion`, `edge_rp90` or `redpan60_microseismic`) or a
+path to a `.pt` file. It
 reads the `config.json` beside the weights and rebuilds the architecture the
 checkpoint was trained with.
 
@@ -79,7 +80,7 @@ with torch.no_grad():
 
 ### Through SeisBench
 
-With the `seisbench` extra installed, the three checkpoints load as SeisBench
+With the `seisbench` extra installed, the checkpoints load as SeisBench
 `WaveformModel`s, so `annotate` and `classify` work on ObsPy streams as they do
 for PhaseNet or EQTransformer:
 
@@ -91,6 +92,10 @@ model = RedpanSB90s.from_redpan_checkpoint("redpan_motion")  # or "edge_rp90"
 picks = model.classify(stream).picks      # stream: an obspy.Stream at any sampling rate
 ```
 
+SeisBench resamples every stream to 100 Hz. That is right for the three 100 Hz
+models, but not for kHz records read by `redpan60_microseismic`
+(see [Microseismic records](#microseismic-records)).
+
 ### Worked example
 
 [`notebooks/fdsn_inference.ipynb`](notebooks/fdsn_inference.ipynb) downloads the
@@ -98,9 +103,82 @@ waveforms of one earthquake from FDSN services with ObsPy, runs the three
 checkpoints through both interfaces, and compares the picks with iasp91 arrival
 times.
 
+## Daily picking
+
+`scripts/daily/` picks a day archive and writes one CSV per instrument and day.
+
+| file | role |
+|---|---|
+| `redpan_motion_daily.py` | the worker: one day, or one share of its instruments (`-i k -n N`) |
+| `multiprocess_redpan_motion.py` | runs the worker over a range of days, `-n` processes at a time |
+| `run_daily.sh` | the settings, and the command that runs the driver |
+
+Edit the settings at the top of `run_daily.sh` (archive, output folder,
+checkpoint, number of processes, GPUs, days), then run
+
+```bash
+bash scripts/daily/run_daily.sh          # yesterday (UTC) when no day is set
+```
+
+Each day is split into `n_processes` shares. Every share is a new process that
+exits when it is done, so memory is returned after every day, however long the
+range. A day whose instruments all have a CSV gets a `.done` marker and is
+skipped the next time, so running the script again resumes an interrupted run.
+Logs are in `<out>/logs/`.
+
+The worker reads the layout
+`<datadir>/<NETDIR>/A/<YYYY>/<JJJ>/<STA>/<STA>.<NET>.<LOC>.<CHN>.<YYYY>.<JJJ>`;
+for another layout, change `list_instruments` in `redpan_motion_daily.py`. Picks
+go to `<out>/<YYYY>/<JJJ>/picks_<NET>.<STA>.<LOC>.<CHN2>.csv`, with the columns
+of `redpan_motion.picks.COLUMNS`. Amplitudes need one StationXML file per
+station (`xml_dir`). The worker resamples every record to 100 Hz, so it runs
+the three 100 Hz checkpoints; kHz records go through `redpan60_microseismic`
+as in [Microseismic records](#microseismic-records).
+
+## Microseismic records
+
+`redpan60_microseismic` is `redpan_60s` fine-tuned for microseismic and
+very-near sources. The model counts samples, not seconds: a record at 1 or
+2 kHz is read as it is, without resampling, so one 6000-sample window is 6 s at
+1 kHz, and an S-P of a few tenths of a second spans tens of samples. The same
+record decimated to 100 Hz loses most of these events.
+
+```python
+from redpan_motion import REDPANPredictor, bandpass_for_model, detect_events_joint
+from redpan_motion.sp_thresholds import resolve_table
+
+pred = REDPANPredictor.from_checkpoint("redpan60_microseismic", device="cuda")
+x = bandpass_for_model(raw, dt=0.01, fmin=1.0, fmax=45.0)  # raw (3, T) at 1 kHz: 10-450 Hz
+picker, detector = pred.predict_array(x, mode="sliding")   # 6000-sample windows, each z-scored
+gate = resolve_table("redpan60_microseismic")              # (0.5, 0.6, 0.4) on every trigger
+det_thr, p_thr, s_thr = gate["default"]
+pairs = detect_events_joint(picker[:, 0], picker[:, 1], detector[:, 0], 0.01,
+                            p_thr, s_thr, det_thr, sp_thresholds=gate)  # sample indices
+```
+
+`scripts/microseismic_inference.py` does the same for the files of one station
+and writes the pairs with their times. Components go in the order horizontal,
+horizontal, vertical; a one-component record, such as a DAS channel, fills all
+three inputs. 100 Hz earthquake records are read as they are, in 60 s windows.
+
+Limits:
+
+- At 1 kHz the model does not pair a P and an S more than about 3 s apart. Read
+  such records at a lower rate as well.
+- It does not replace `redpan_60s` on regional earthquakes at 100 Hz: its
+  detector more often breaks between P and S when S-P is 5 s or more.
+- Its picker fires on noise more often than that of `redpan_60s`. Decide with
+  the detector gate and time with the picker.
+- On single DAS channels of surface cables, the phase of a pick is not
+  reliable for very-near sources.
+- It has no polarity head.
+
+The fine-tuning code is not part of this repository. The checkpoint's
+`config.json` records the training sets, splits and settings.
+
 ## Pretrained checkpoints
 
-Three checkpoints ship inside the package, in `redpan_motion/checkpoints/`,
+Four checkpoints ship inside the package, in `redpan_motion/checkpoints/`,
 so an install from GitHub includes them. Each directory holds the best epoch
 as `best.pt` together with the `config.json` needed to rebuild its
 architecture. The loaders take the directory name; a bare name always means
@@ -110,8 +188,9 @@ gives its path.
 | checkpoint | window | heads | params | notes |
 |---|---|---|---:|---|
 | `redpan_60s` | 60 s / 6000 | picker, detector | ~350 k | `REDPAN_60s_240107`, the RED-PAN 60 s release of 7 January 2024. It has the architecture of Liao et al. (2022), and its training included Romanian data (RED-PAN commit `d536907`, "trained with RO data"). It is not the model evaluated in that paper, which is `pretrained_model/REDPAN_60s` of RED-PAN commit `93753bd`. Converted to PyTorch from its TensorFlow weights by `scripts/convert_redpan_60s.py`. On random input its output differs from the TensorFlow model by at most about 2e-7. It has no polarity head. |
-| `redpan_motion` | 90 s / 9000 | picker, detector, polarity | ~544 k | `MTAN_R2UNet_RP90_Motion` (v49), backbone `[8,16,24,32,40]`, trained from scratch on nine datasets: TW, CEED_NC, CEED_SC, INSTANCE, GeoNet, OBSTransformer, ROMPLUS, RockNet and STEAD. |
+| `redpan_motion` | 90 s / 9000 | picker, detector, polarity | ~544 k | `MTAN_R2UNet_RP90_Motion`, backbone `[8,16,24,32,40]`, trained from scratch on nine datasets: TW, CEED_NC, CEED_SC, INSTANCE, GeoNet, OBSTransformer, ROMPLUS, RockNet and STEAD. |
 | `edge_rp90` | 90 s / 9000 | picker, detector, polarity | ~309 k | `EdgeRP90`, 0.205 GMAC per window, about 4.5 times fewer operations than `redpan_motion`. Trained with the same data and recipe. ONNX exports, fp32 and int8, are in `edge_model_design/deploy/`. |
+| `redpan60_microseismic` | 6000 samples | picker, detector | ~350 k | `redpan_60s` fine-tuned for microseismic and very-near sources on FORGE 16B single-channel DAS, the AMBER downhole benchmark, the MiDAS manual picks of the borehole seismometers, and STEAD as rehearsal. Reads 1-2 kHz records without resampling (6 s windows at 1 kHz). `sp_thresholds.json` holds its gate. See [Microseismic records](#microseismic-records). |
 
 Parameter counts are printed by `scripts/verify_install.py`. The tests check
 the exact count of `redpan_60s` and the parameter and MAC budgets of
@@ -152,15 +231,18 @@ RED-PAN-Motion/
 │   ├── sp_thresholds.py    # detection thresholds that vary with S-P time
 │   ├── signal.py           # the model-input filters: highpass, bandpass
 │   ├── waveform_io.py      # SAC and StationXML reading, grouping of a day archive by instrument
-│   ├── checkpoints/        # the released weights: redpan_60s, redpan_motion, edge_rp90
-│   ├── integrations/       # seisbench.py: the three checkpoints as SeisBench models
+│   ├── checkpoints/        # the released weights: redpan_60s, redpan_motion, edge_rp90,
+│   │                       #   redpan60_microseismic
+│   ├── integrations/       # seisbench.py: the checkpoints as SeisBench models
 │   ├── amplitudes.py       # from RED-PAN: amplitudes, Wood-Anderson, SNR
 │   ├── response.py         # from RED-PAN: sensor and response constants
 │   ├── training/           # REDPANTrainer, losses (DWA)
 │   ├── data/               # dataset.py, dataset_v2.py (MultiDatasetH5), augmentation
 │   └── utils/              # waveform padding, optimization, weight conversion
 ├── scripts/                # daily_inference, picks_to_csv, template_inference,
-│   │                       #   train_rp90_motion, verify_install, convert_redpan_60s
+│   │                       #   microseismic_inference, train_rp90_motion,
+│   │                       #   verify_install, convert_redpan_60s
+│   ├── daily/              #   daily picking: worker, multiprocess driver, run_daily.sh
 │   └── benchmarks/         #   benchmark_stead, benchmark_ceed_polarity,
 │       │                   #   benchmark_polarity_filt, benchmark_p_pick_timing
 │       └── device/         #   on-device latency, energy and INT8 (Jetson Nano)
@@ -169,7 +251,7 @@ RED-PAN-Motion/
 ├── notebooks/              # fdsn_inference.ipynb (FDSN download and picking),
 │                           #   daily_inference.py (a day archive, as Jupyter cells)
 ├── edge_model_design/deploy/    # edge_rp90 exported to ONNX, fp32 and INT8
-├── configs/                # training configs
+├── configs/                # training configs of redpan_motion and edge_rp90
 ├── tests/                  # pytest suite
 ├── pyproject.toml
 └── README.md
@@ -194,16 +276,12 @@ DATA_ROOT=/path/to/input_h5_90sec \
   Older `_xl` and architecture flags are accepted and ignored. `batch_size` in
   a config is per GPU, so the global batch is `batch_size` times the number of
   GPUs.
-- `configs/train_rp90_motion.json` is the earlier **v45** config, with
-  `nb_filters` `[6,12,18,24,32]`, a deeper polarity head, `softmax_ce`, and
-  `pol_stream_width_mult=3` (331,336 parameters). The shipped `redpan_motion`
-  (v49) records its own configuration in
-  `redpan_motion/checkpoints/redpan_motion/config.json`,
-  which the driver also accepts through `--config`. Set `data_root` or
+- `configs/train_rp90_motion.json` trains `redpan_motion` (`nb_filters`
+  `[8,16,24,32,40]`, 543,840 parameters). It is the same file as
+  `redpan_motion/checkpoints/redpan_motion/config.json`. Set `data_root` or
   `DATA_ROOT` and the per-dataset `data` block.
-- `configs/train_edge_rp90.json` trains EdgeRP90. The other files in
-  `configs/` train larger or retuned variants. No checkpoint from those
-  variants is shipped.
+- `configs/train_edge_rp90.json` trains EdgeRP90, and is the same file as
+  `redpan_motion/checkpoints/edge_rp90/config.json`.
 - `redpan_motion/data/dataset_v2.py` holds `MultiDatasetH5`, the loader for
   several datasets at once, with mosaic augmentation, a category whitelist and
   highpass per dataset, and category weights.
