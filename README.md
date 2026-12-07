@@ -180,10 +180,48 @@ window bounds, the time to the neighbouring P picks, the share of each window
 that was not recorded, the raw count range for a clipping check, the channel,
 azimuth and sensitivity used, and the processing version.
 
-A row whose amplitudes are empty says why in `note`. A day stops before it
-writes anything when a folder is missing or no waveform of the day is found, so
-an unmounted disk cannot produce a day of empty files. Memory is about 1 GB per
-process.
+A row whose amplitudes are empty says why in `note`.
+
+**How to run it on a new archive (in this order)**
+
+1. Edit the settings at the top of `scripts/daily/run_wa_noise.sh`. Set the
+   dates to three days of one year.
+2. Run it. It takes roughly 10 to 30 minutes per day with 16 processes.
+3. Check each of the three days:
+
+   ```bash
+   PYTHONPATH=. python scripts/daily/check_wa_noise.py --picks <picks> --out <out> -y 2020 -j 100
+   ```
+
+   It prints one line per check with its numbers and limits, then `CHECK PASSED`
+   or `CHECK FAILED` with the names of the failed checks.
+4. When the three days pass, set the dates to the full range and run it inside
+   `screen` or `tmux`. It can be stopped and started again at any time: finished
+   days and finished instruments are skipped. It checks every 20th finished day
+   by itself and writes the result to `<out>/logs/run.log`.
+
+**What the messages mean**
+
+| message | meaning | what to do |
+|---|---|---|
+| `stopped: folder not found` | a path in the settings is wrong | correct the path |
+| `exit code 2` for a day | no waveform of the day was found, or no `<NET>.<STA>.xml` in `xml_dir` | check `datadir`, `layout` and `xml_dir`. The day's log names the cause |
+| `... instruments with pairs have no waveform file (x %, limit 5 %)` in a day's log | part of the archive is missing for that day | if the disk is not mounted, mount it and run again. If the archive really lacks these files, raise `max_missing` above x and run again |
+| `read error` in `failed.txt` | a waveform file or a pick CSV could not be read | run again. For a file that is damaged for good, run that day by hand with `--keep-failed` |
+| `a worker process was killed` | not enough memory | lower `n_processes` (up to 2 GB each) |
+| `stopped: three days in a row without waveforms` | the archive disk dropped | mount it and run again |
+| `stopped: five days in a row did not finish` | a repeated fault | read the log of the last day |
+| `CHECK FAILED: ['agreement']` | the new amplitude does not match `WA_amp_disp_mm` for clear readings | stop. The station files or the waveforms are not those the picks were made with |
+| `CHECK FAILED: ['timing']` | the largest peak is not near S | stop. Picks and waveforms are shifted in time |
+| `CHECK FAILED: ['collapse']` | many amplitudes are far below the old ones | stop. Records are missing or replaced near the day's ends |
+| `CHECK FAILED: ['measured']` | too many pairs without waveform or station file | check the mounts and `xml_dir` |
+| `CHECK FAILED: ['sanity']` on a single day | an unusual day (few stations, many gaps) | read the numbers. Continue if the other days pass |
+
+A finished run prints `days still unfinished 0`. Any other number: run the
+script again, it only does the unfinished days.
+
+Size: about 13 MB per day of 27,000 pairs, so 70 to 150 GB for 2012 to 2026.
+Time: about 0.15 s per pair on one core.
 
 ## Microseismic records
 
