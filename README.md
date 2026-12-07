@@ -172,7 +172,8 @@ bash scripts/daily/run_wa_noise.sh       # after editing the settings at its top
 Output is `<out>/<YYYY>/<JJJ>/wa_<NET>.<STA>.<LOC>.<CHN2>.csv.gz`, one row per
 pair, joined to the pick CSV on `id` and `pick_idx`. Per pair: the standard
 Wood-Anderson instrument of IASPEI (0.8 s, damping 0.7, magnification 2080) in
-seven fixed bands (no filter, 0.5, 0.75, 1, 2 and 4 Hz to 25 Hz, and 0.5-10 Hz),
+seven fixed bands (no band-pass, 0.5, 0.75, 1, 2 and 4 Hz to 25 Hz, and 0.5-10 Hz;
+every band has the 0.075-35 Hz filter that goes before the response removal),
 and for each band and component the peak, half the largest peak-to-trough swing
 and its period, the peak in a window ended before the next P pick, the root mean
 square of the S window, and three noise numbers from before P. With them come the
@@ -180,25 +181,41 @@ window bounds, the time to the neighbouring P picks, the share of each window
 that was not recorded, the raw count range for a clipping check, the channel,
 azimuth and sensitivity used, and the processing version.
 
-A row whose amplitudes are empty says why in `note`.
+A row whose amplitudes are empty says why in `note`. A row with `gap_sig` above 0
+has samples in its amplitude window that were not recorded and are interpolated:
+its amplitude can be wrong (a gap of 0.5 s at the peak changed it by 30 to 40 %
+in a test), so the later analysis has to choose a limit for `gap_sig`.
 
 **How to run it on a new archive (in this order)**
 
-1. Edit the settings at the top of `scripts/daily/run_wa_noise.sh`. Set the
-   dates to three days of one year.
-2. Run it. It takes roughly 10 to 30 minutes per day with 16 processes.
-3. Check each of the three days:
+1. Edit the settings at the top of `scripts/daily/run_wa_noise.sh`.
+   `n_processes`: the number of free cores, and not more than the free memory in
+   GB divided by 2. Leave `max_missing` and `max_trouble` at 0.05.
+2. Trial. Set the dates to one day with many quakes and run it, once for a day
+   of the first year, once for a middle year and once for the last year (the
+   network and the digitizers changed). A day takes roughly 10 to 30 minutes
+   with 16 processes. The archive must also hold the day before and the day
+   after: without them the pairs within a few minutes of midnight have poor or
+   empty noise numbers and amplitudes.
+3. Check each trial day:
 
    ```bash
-   PYTHONPATH=. python scripts/daily/check_wa_noise.py --picks <picks> --out <out> -y 2020 -j 100
+   PYTHONPATH=. python scripts/daily/check_wa_noise.py --picks <picks> --out <out> -y 2020 -j 100 --strict --max-no-waveform <max_missing>
    ```
 
    It prints one line per check with its numbers and limits, then `CHECK PASSED`
-   or `CHECK FAILED` with the names of the failed checks.
-4. When the three days pass, set the dates to the full range and run it inside
-   `screen` or `tmux`. It can be stopped and started again at any time: finished
-   days and finished instruments are skipped. It checks every 20th finished day
-   by itself and writes the result to `<out>/logs/run.log`.
+   or `CHECK FAILED` with the names of the failed checks. With `--strict` a day
+   with too few clear readings to compare with `WA_amp_disp_mm` fails: take a
+   day with more quakes.
+   If a day did not finish because `x %` of the instruments have no waveform
+   file, and the archive really lacks them (instruments picked from another
+   source), set `max_missing` a little above the largest x of the trial days.
+4. When the trial days pass, set the dates to the full range and run it inside
+   `screen` or `tmux`. It checks every 20th finished day by itself and writes
+   the result to `<out>/logs/run.log`.
+5. To stop it: Ctrl-C, or `kill $(cat <out>/logs/run.pid)`. The day in work ends
+   at once. Start the script again to go on: finished days and finished
+   instruments are skipped. Two runs on one output folder are refused.
 
 **What the messages mean**
 
@@ -207,21 +224,69 @@ A row whose amplitudes are empty says why in `note`.
 | `stopped: folder not found` | a path in the settings is wrong | correct the path |
 | `exit code 2` for a day | no waveform of the day was found, or no `<NET>.<STA>.xml` in `xml_dir` | check `datadir`, `layout` and `xml_dir`. The day's log names the cause |
 | `... instruments with pairs have no waveform file (x %, limit 5 %)` in a day's log | part of the archive is missing for that day | if the disk is not mounted, mount it and run again. If the archive really lacks these files, raise `max_missing` above x and run again |
-| `read error` in `failed.txt` | a waveform file or a pick CSV could not be read | run again. For a file that is damaged for good, run that day by hand with `--keep-failed` |
-| `a worker process was killed` | not enough memory | lower `n_processes` (up to 2 GB each) |
+| `some instruments could not be read` for a day | a waveform file, a station file or a pick CSV gave an error, the measurement failed, or many pairs of an instrument had no data | nothing. The second pass tries them again. If that fails too, their rows are written (what could be measured, the rest with the reason in `note`), and `failed.txt` of the day lists them |
+| `... instruments are in trouble (limit 5 %, --max-trouble): no row of them is kept` in a day's log | more than 5 % of the instruments of the day (and more than two) were in trouble | the day stays unfinished. `failed.txt` of the day names them. Check the mount and these files, then run again |
+| `exit code 1` for a day | the day failed as a whole: a folder could not be listed, too many instruments lack a waveform file or are in trouble, or a worker was killed | read the day's log, it names the cause. The rows of this table tell what to do |
+| `the archive could not be listed` or `the pick folder could not be listed` in a day's log | a folder gave an error | check the mount and run again |
+| `a worker process was killed` in a day's log, or `out of memory` in `failed.txt` | not enough memory | lower `n_processes` (up to 2 GB each) and run again. The day ends within seconds and nothing of it is marked as finished. Rows are never written for an instrument that ran out of memory |
+| `stopped after 12h` for a day (exit code 124) | the day ran longer than `day_timeout` (a mount that hangs) | check the mount and run again |
+| `killed (after 12h, or by the system when memory ran out)` for a day (exit code 137) | the day did not end at the time limit, or the system killed it for memory | look at the times in `run.log`. After 12 h: check the mount. Sooner: lower `n_processes`. Then run again |
+| `exit code 143` for a day | the day's process was stopped from outside (`kill`) | run again |
+| `stopped: only N GB free` or `the free space ... cannot be read` | the output disk is full or gone | free space or mount it, and run again |
+| `stopped: another run is using <out>` | a second copy was started | let the first one finish. If none runs and the disk does not support locks, set `lock=0` |
+| `stopped by a signal` | Ctrl-C or `kill` | start the script again when ready |
+| `second pass over N unfinished days` | the days that did not finish are tried once more | nothing |
 | `stopped: three days in a row without waveforms` | the archive disk dropped | mount it and run again |
-| `stopped: five days in a row did not finish` | a repeated fault | read the log of the last day |
-| `CHECK FAILED: ['agreement']` | the new amplitude does not match `WA_amp_disp_mm` for clear readings | stop. The station files or the waveforms are not those the picks were made with |
-| `CHECK FAILED: ['timing']` | the largest peak is not near S | stop. Picks and waveforms are shifted in time |
+| `stopped: five days in a row did not finish` | a repeated fault of whole days | read the log of the last day. If it says that more than 5 % of the instruments are in trouble and the files are damaged for good, raise `max_trouble` (1 accepts any number) and run again |
+| `CHECK FAILED: ['agreement']` | the new amplitude does not match `WA_amp_disp_mm` for clear readings, for a sensor code, for all together, for more than a tenth of the instruments, or a tenth of the clear readings lie far from the expected ratio | stop. The station files or the waveforms are not those the picks were made with |
+| `CHECK FAILED: ['timing']` | the largest peak of near quakes (S-P below 10 s) is not near S | stop. Picks and waveforms are shifted in time |
 | `CHECK FAILED: ['collapse']` | many amplitudes are far below the old ones | stop. Records are missing or replaced near the day's ends |
-| `CHECK FAILED: ['measured']` | too many pairs without waveform or station file | check the mounts and `xml_dir` |
+| `CHECK FAILED: ['measured']` | fewer than 90 % of the pairs with a waveform have an amplitude, too many pairs without waveform or station file, or more than 1 % of the pairs failed without an amplitude | check the mounts and `xml_dir`, and read `failed.txt` of the day |
 | `CHECK FAILED: ['sanity']` on a single day | an unusual day (few stations, many gaps) | read the numbers. Continue if the other days pass |
+| `CHECK FAILED: ['files']` or `['rows']` | an output file is missing, or the rows are not the pairs of the pick CSVs | read `failed.txt` of the day. A pick CSV or an output file that cannot be read gives `['files']`, and the line names it |
+| `CHECK FAILED: ['columns']` | the output was written by another version of the code | do not mix versions in one output folder |
+| `CHECK FAILED: ['components']` | the station files name or orient the channels in an unexpected way | stop and look at the station files |
 
-A finished run prints `days still unfinished 0`. Any other number: run the
-script again, it only does the unfinished days.
+A finished run prints `days still unfinished 0` and `checks failed 0`, and the
+script ends with exit code 0. Any other number of unfinished days: run the
+script again, it only does the unfinished days. A failed check does not stop
+the run: read `<out>/logs/checks.log`. To list the instruments in trouble:
+`cat <out>/*/*/failed.txt`. Every run of a day adds a block that starts with
+`# run of <time>` (once the file exists). The last block of a day is the one that counts (an instrument
+of an earlier block may have been measured since). After `kill -9` of the
+script or a power cut, end leftover processes with `pkill -f wa_noise_daily.py`
+before the next start.
+
+Known limits. A miniSEED file that was cut inside a record is reported as
+`cut short` (its size is not a whole number of records). A file cut exactly
+between two records gives no sign by itself: its pairs after the cut have no
+data in the window of that component, and with three such pairs (and a fifth
+of the pairs) the instrument is listed in `failed.txt`. With fewer such pairs
+the rows only show it in `gap_sig` and in the empty columns of the component.
+If the trial days report many files as `cut short` although they are whole (an
+archive that pads its files), set `max_trouble=1`: the rows are then written
+in the second pass, each with the reason in `note`, and the check counts them
+as kept and not as failed. Every such instrument is measured twice, so the run
+takes up to twice as long. A dropout
+that the archive filled with one value is found when it lasts 1 s. A shorter
+one is found only when it is filled with zeros and the samples next to it lie
+on one side of zero, more than four usual changes between samples away from it
+(accelerometers). On an accelerometer whose level is closer to zero, a row with
+`raw_min` or `raw_max` equal to 0 may hold such a dropout. A gap that the archive
+filled with a ramp is not found. Where a record is coarse
+(it repeats its value in more than half of the samples of the hour around) a flat stretch
+that the record enters or leaves by a single step of the digitizer counts as
+recorded up to 120 s and as not recorded beyond: a pair inside such a long
+stretch has no noise numbers. The
+first and last 0.1 to 0.5 s of a record that is not at 100 Hz are not used. A
+file whose sampling rate is not a simple ratio to 100 Hz (99.99 Hz) is not
+measured (`failed` with the rate in `note`). When a channel changes its rate
+within a day, the longer part is used. The response is the one valid at the P
+time. A pick CSV that cannot be read, also in the second pass, gives an output
+file without rows and a line in `failed.txt`.
 
 Size: about 13 MB per day of 27,000 pairs, so 70 to 150 GB for 2012 to 2026.
-Time: about 0.15 s per pair on one core.
+Time: about 0.15 to 0.2 s per pair on one core.
 
 ## Microseismic records
 

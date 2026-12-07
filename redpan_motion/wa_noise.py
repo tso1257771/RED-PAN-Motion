@@ -71,10 +71,10 @@ import obspy
 from obspy import Trace
 from obspy.signal.filter import bandpass
 
-from .response import (ACC_CHN_SET, CHN_FALLBACKS, FS, MAG_WINDOW_ALPHA, MAG_WINDOW_PRE_P, MAG_WINDOW_TMAX,
+from .response import (ACC_CHN_SET, FS, MAG_WINDOW_ALPHA, MAG_WINDOW_PRE_P, MAG_WINDOW_TMAX,
                        MAG_WINDOW_TMIN_RATIO, VEL_CHN_SET, WADATI_VPVS_FACTOR)
 
-WA_NOISE_VERSION = f"wa_noise_1/obspy-{obspy.__version__}"
+WA_NOISE_VERSION = f"wa_noise_2/obspy-{obspy.__version__}"
 
 WA_STD_POLES = [-5.49779 - 5.60886j, -5.49779 + 5.60886j]        # IASPEI: T0 0.8 s, h 0.7
 WA_STD_PAZ = {'VEL': {'sensitivity': 2080.0, 'zeros': [0j], 'poles': WA_STD_POLES, 'gain': 1.0},
@@ -101,6 +101,9 @@ S_WIN_MIN_SEC = 2.0
 
 AMP_COLUMNS = [f'{band}_{comp}_{m}' for band in BAND_NAMES for comp in COMPONENTS for m in MEASURES]
 KEY_COLUMNS = ['id', 'pick_idx', 'p_time', 's_time']
+# A station file may register the components as 1 2 3 (N E Z): borehole sensors, and horizontals that are not
+# aligned. Kept here, so the result does not depend on the table of another module.
+NUMBERED = {'E': '2', 'N': '1', 'Z': '3'}
 PER_COMPONENT = ('chan', 'az', 'sens', 'gap_sig', 'gap_noise', 'noise_blocks', 'raw_min', 'raw_max')
 PAIR_COLUMNS = (['sp_s', 'win_end_s', 'cut_end_s', 's_win_s', 'noise_win_s', 'prev_p_s', 'next_p_s', 'tpk_WA0',
                  'tpk_WA10', 'peak_motion', 'kind', 'fs_orig', 'note', 'version']
@@ -136,11 +139,12 @@ def windows(p_idx: int, s_idx: int, npts: int, next_p_idx: int | None = None, fs
 
 
 def corrected_traces(raw_counts: np.ndarray, rec_lo: int, rec_hi: int, inv, net: str, sta: str, loc: str,
-                     chn_pre: str, t0, kind: str, comps: tuple = COMPONENTS) -> tuple[dict, dict]:
+                     chn_pre: str, t0, kind: str, comps: tuple = COMPONENTS, t_ref=None) -> tuple[dict, dict]:
     """Response-corrected record of each component: ({component: trace}, {component: channel code used}).
 
     The steps and the channel and location fallbacks of ``full_response_amplitudes``. A component whose response
-    cannot be removed is left out.
+    cannot be removed is left out. The response is the one valid at ``t_ref`` (the P time; default: the start
+    of the cut). The cut starts 90 s or more before P, so the start can lie before a change of the instrument.
     """
     phys, used = {}, {}
     for ci, comp in enumerate(COMPONENTS):
@@ -156,11 +160,12 @@ def corrected_traces(raw_counts: np.ndarray, rec_lo: int, rec_hi: int, inv, net:
         except Exception:
             continue
         done = False
-        for chn in CHN_FALLBACKS.get(chn0, [chn0]):
+        for chn in (chn0, f'{chn_pre}{NUMBERED[comp]}'):
             for lc in [loc] + [x for x in ('', '--') if x != loc]:
                 tr.stats.channel, tr.stats.location = chn, lc
                 try:
-                    tr.remove_response(inventory=inv, output=kind, water_level=60)
+                    tr.stats.response = inv.get_response(tr.id, t_ref or tr.stats.starttime)
+                    tr.remove_response(output=kind, water_level=60)
                 except Exception:
                     continue
                 done = True
@@ -272,16 +277,18 @@ def measure_pair(raw_counts: np.ndarray, p_idx: int, s_idx: int, inv, net: str, 
     if not live:
         return row
 
-    phys, used = corrected_traces(raw_counts, r0, w['rec_hi'], inv, net, sta, loc, chn_pre, t0, kind, tuple(live))
+    t_p = t0 + p_idx / fs
+    phys, used = corrected_traces(raw_counts, r0, w['rec_hi'], inv, net, sta, loc, chn_pre, t0, kind, tuple(live),
+                                  t_ref=t_p)
     if not phys:
         return row
     for comp, chan in used.items():
         row[f'chan_{comp}'] = chan
         tr = phys[comp]
         try:
-            row[f'sens_{comp}'] = float(inv.get_response(tr.id, tr.stats.starttime).instrument_sensitivity.value)
+            row[f'sens_{comp}'] = float(inv.get_response(tr.id, t_p).instrument_sensitivity.value)
             if comp != 'Z':
-                row[f'az_{comp}'] = float(inv.get_orientation(tr.id, tr.stats.starttime)['azimuth'])
+                row[f'az_{comp}'] = float(inv.get_orientation(tr.id, t_p)['azimuth'])
         except Exception:
             pass
     row['peak_motion'] = float(max(_peak(tr.data[lo:hi]) for tr in phys.values()))

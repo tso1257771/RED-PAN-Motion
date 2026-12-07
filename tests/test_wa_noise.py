@@ -184,3 +184,36 @@ def test_the_swing_and_the_peak_of_a_quake_agree_and_the_period_is_that_of_the_s
 def test_the_california_band_is_measured_too(inv):
     row = _measure(_noise() + _quake(), inv)
     assert row["WA05L10_E_pk"] == pytest.approx(row["WA05_E_pk"], rel=0.1)
+
+
+def test_a_station_registered_as_1_2_3_has_all_three_components():
+    """The vertical of a borehole station is HN3 in its station file; the lookup must not depend on another table."""
+    import copy
+    inv = copy.deepcopy(obspy.read_inventory()).select(station="FUR", channel="HH?")
+    for cha in inv[0][0]:
+        cha.code = "HH" + {"E": "2", "N": "1", "Z": "3"}[cha.code[-1]]
+    raw = np.random.default_rng(0).normal(0, 100, (3, 60000))
+    t0 = inv[0][0][0].start_date + 86400 * 30
+    phys, used = W.corrected_traces(raw, 0, 60000, inv, "GR", "FUR", "", "HH", t0, "DISP")
+    assert used == {"E": "HH2", "N": "HH1", "Z": "HH3"}
+
+
+def test_the_response_is_the_one_valid_at_the_p_time(inv):
+    """The cut starts 90 s or more before P. An instrument changed between the start of the cut and P must not
+    give the quake the response of the old instrument."""
+    import copy
+    change = T0 + P / FS - 20.0                                 # 20 s before P, inside the cut
+    new = copy.deepcopy(inv).select(station="FUR", channel="HH?")
+    two = copy.deepcopy(new)
+    for cha in list(two[0][0]):
+        old = copy.deepcopy(cha)
+        old.end_date = change
+        old.response.response_stages[0].stage_gain *= 10.0
+        old.response.instrument_sensitivity.value *= 10.0
+        cha.start_date = change
+        two[0][0].channels.append(old)
+    raw = _noise() + _quake()
+    row = W.measure_pair(raw, P, S, two, "GR", "FUR", "", "HH", T0)
+    want = W.measure_pair(raw, P, S, new, "GR", "FUR", "", "HH", T0)
+    assert row["WA10_E_pk"] == pytest.approx(want["WA10_E_pk"], rel=1e-6)
+    assert row["sens_E"] == pytest.approx(want["sens_E"])
