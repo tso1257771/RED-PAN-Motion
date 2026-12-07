@@ -149,6 +149,42 @@ station (`xml_dir`). The worker resamples every record to 100 Hz, so it runs
 the three 100 Hz checkpoints; kHz records go through `redpan60_microseismic`
 as in [Microseismic records](#microseismic-records).
 
+### Wood-Anderson amplitudes with their noise, for picks that exist
+
+`WA_amp_disp_mm` follows CWA's rule, which adds a 1-25 Hz band-pass only when
+the record is quiet, and nothing about the noise is stored. For a small quake
+the reading is then often the noise of the day. `scripts/daily/wa_noise_daily.py`
+measures every P-S pair of existing pick CSVs again from the waveforms, with the
+same fixed processing for every record, and stores the noise next to the signal.
+It needs no model and no GPU, it only reads the pick CSVs, and it decides
+nothing: every pair gets a row.
+
+| file | role |
+|---|---|
+| `redpan_motion/wa_noise.py` | the measurement of one pair, and the list of columns with their meaning |
+| `scripts/daily/wa_noise_daily.py` | one day: reads `picks_*.csv` and the waveforms, writes `wa_*.csv.gz` |
+| `scripts/daily/run_wa_noise.sh` | the settings, and the loop over days |
+
+```bash
+bash scripts/daily/run_wa_noise.sh       # after editing the settings at its top
+```
+
+Output is `<out>/<YYYY>/<JJJ>/wa_<NET>.<STA>.<LOC>.<CHN2>.csv.gz`, one row per
+pair, joined to the pick CSV on `id` and `pick_idx`. Per pair: the standard
+Wood-Anderson instrument of IASPEI (0.8 s, damping 0.7, magnification 2080) in
+seven fixed bands (no filter, 0.5, 0.75, 1, 2 and 4 Hz to 25 Hz, and 0.5-10 Hz),
+and for each band and component the peak, half the largest peak-to-trough swing
+and its period, the peak in a window ended before the next P pick, the root mean
+square of the S window, and three noise numbers from before P. With them come the
+window bounds, the time to the neighbouring P picks, the share of each window
+that was not recorded, the raw count range for a clipping check, the channel,
+azimuth and sensitivity used, and the processing version.
+
+A row whose amplitudes are empty says why in `note`. A day stops before it
+writes anything when a folder is missing or no waveform of the day is found, so
+an unmounted disk cannot produce a day of empty files. Memory is about 1 GB per
+process.
+
 ## Microseismic records
 
 `redpan60_microseismic` is `redpan_60s` fine-tuned for microseismic and
