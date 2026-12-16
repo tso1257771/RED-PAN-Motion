@@ -42,21 +42,73 @@ def accepts_z_raw(net: torch.nn.Module) -> bool:
     return _ACCEPTS_Z_RAW[cls]
 
 
+# How the two ends of a record are prepared for the filter (``run_native.py --edges``).
+#   "taper"   a Tukey window of ``taper_ratio`` multiplies the record, so that its first and last
+#             ``taper_ratio / 2`` reach every model attenuated (the runs of October 2026).
+#   "extend"  each end is extended by ``taper_ratio / 2`` of the record length with the median of
+#             each component, only the extension is tapered (a half cosine that rises from zero at
+#             its outer end, the shape of the Tukey taper), and the extended record is filtered and
+#             cropped back to the record: no recorded sample is tapered. Where a record ends far
+#             from its median (records with long-period content), the step from the extension to
+#             the record becomes a spike of the filtered record at its ends.
+#   "line"    as "extend", but each extension rises to the level of the record end instead of the
+#             median: the value at the first (last) sample of a straight line fitted by least squares
+#             to the first (last) second of the record, one second being the period of the 1 Hz
+#             corner of both filters. The extension meets the long-period level of the record end.
+# Under "extend" and "line" a record shorter than a model window is followed by the median of each
+# component of the filtered record instead of zeros (``rpm_bench.native``).
+EDGE_MODES = ("taper", "extend", "line")
+EDGES = "taper"
+
+
+def end_levels(wf: np.ndarray, k: int) -> tuple[np.ndarray, np.ndarray]:
+    """Level of each component at the first and the last sample of ``wf`` (T, C): the value there
+    of a least-squares straight line through the first and the last ``k`` samples."""
+    k = max(1, min(k, wf.shape[0]))
+    t = np.arange(k, dtype=np.float64)
+    A = np.stack([np.ones_like(t), t], axis=1)
+    a = np.linalg.lstsq(A, wf[:k].astype(np.float64), rcond=None)[0]
+    b = np.linalg.lstsq(A, wf[-k:].astype(np.float64), rcond=None)[0]
+    return a[0].astype(np.float32), (b[0] + b[1] * (k - 1)).astype(np.float32)
+
+
+def extended_ends(wf: np.ndarray, n: int, levels: tuple[np.ndarray, np.ndarray] | None = None) -> np.ndarray:
+    """``wf`` (T, C) with ``n`` samples before and after it that rise from zero (half cosine) to the
+    median of each component (``EDGES = "extend"``) or to ``levels``, the levels of the first and
+    the last sample (``EDGES = "line"``, ``end_levels``)."""
+    ramp = (0.5 * (1.0 - np.cos(np.pi * np.arange(n) / n))).astype(np.float32)[:, None]
+    if levels is None:
+        med = np.median(wf, axis=0).astype(np.float32)
+        levels = (med, med)
+    return np.concatenate([ramp * levels[0], wf, ramp[::-1] * levels[1]], axis=0)
+
+
 def preprocess_array(
     wf: np.ndarray,
     dt: float = DT,
     taper_ratio: float = 0.05,
     bandpass: tuple[float, float] = (1.0, 45.0),
     filt: str = "bp145",
+    edges: str | None = None,
 ) -> np.ndarray:
     """Detrend + Tukey taper + filter per channel. ``filt``: bp145 (1-45 Hz band-pass,
     RED-PAN and the SeisBench baselines) | hp1 (1 Hz high-pass, the 90 s models) | raw.
+    ``edges``: "taper", "extend" or "line" (see ``EDGES``; None reads the module's ``EDGES``).
     Input/output shape ``(T, 3)``."""
+    edges = EDGES if edges is None else edges
+    if edges not in EDGE_MODES:
+        raise ValueError(f"edges must be one of {EDGE_MODES}, got {edges!r}")
     wf = wf.astype(np.float32).copy()
     for c in range(wf.shape[1]):
         wf[:, c] -= np.mean(wf[:, c])
-    win = tukey(wf.shape[0], taper_ratio).astype(np.float32)
-    wf *= win[:, None]
+    T = wf.shape[0]
+    n_ext = int(round(0.5 * taper_ratio * T)) if edges != "taper" else 0
+    if edges == "taper":
+        win = tukey(wf.shape[0], taper_ratio).astype(np.float32)
+        wf *= win[:, None]
+    elif n_ext > 0:
+        levels = end_levels(wf, int(round(1.0 / dt))) if edges == "line" else None
+        wf = extended_ends(wf, n_ext, levels)
     fs = 1.0 / dt
     nyq = 0.5 * fs
     if filt == "hp1":
@@ -68,6 +120,8 @@ def preprocess_array(
     if sos is not None:
         for c in range(wf.shape[1]):
             wf[:, c] = sosfiltfilt(sos, wf[:, c]).astype(np.float32)
+    if n_ext > 0:
+        wf = np.ascontiguousarray(wf[n_ext : n_ext + T])
     return wf
 
 

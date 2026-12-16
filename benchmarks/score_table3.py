@@ -20,8 +20,11 @@ default, the 16,384 noise records of the GeoNet test split (``--geonet-noise hol
 holdout's 22,479 noise records). RoSE: the 27,187 traces of the released test split with both
 labels and finite samples (the loader skips 122 BH traces whose last sample is not finite), or
 with ``--rose-labels manual`` the 9,569 of them whose two labels are both analyst picks rather
-than picks of the RED-PAN 60 s release of 2024. CREW and RoSE have no noise, so their F1 reflects
-recall; recall = F1 / (2 - F1).
+than picks of the RED-PAN 60 s release of 2024. CREW has no noise, and RoSE none by default, so
+their F1 reflects recall; recall = F1 / (2 - F1). ``--rose-noise test`` counts the RoSE false
+positives on the RoSE test noise windows (``rose_noise_test.csv``, the middle 60 s of each window),
+the same windows and counts for ``--rose-labels manual``. These windows were kept only where four
+pickers, the RED-PAN 60 s release of 2024 and PhaseNet+ among them, found no arrival.
 
 Reported per model and dataset: F1, recall, precision, TP, FP, records, hours of noise and false
 positives per hour of noise; macro F1 and macro recall over the six datasets; and, unless
@@ -37,9 +40,9 @@ on the same records.
 validation data of the 90 s models) from every model, before the common-record intersection and
 the bootstrap; the JSON records the lists and the counts removed per dataset.
 
-Inputs: native/<model>/{stead,geonet,geonet_noise_test,crew,tw,instance,rose}.csv for every model
-(``--protocol static``: static/<model>/{stead,stead_noise_test,geonet,geonet_test_noise,crew,tw,
-instance,romplus}.csv and ``_picks.csv`` for the RED-PAN models; the first submission's ROMPLUS
+Inputs: native/<model>/{stead,geonet,geonet_noise_test,crew,tw,instance,rose}.csv for every model,
+and rose_noise_test.csv with ``--rose-noise test`` (``--protocol static``:
+static/<model>/{stead,stead_noise_test,geonet,geonet_test_noise,crew,tw,instance,romplus}.csv and ``_picks.csv`` for the RED-PAN models; the first submission's ROMPLUS
 windows in place of RoSE, also for the baselines).
 """
 
@@ -81,7 +84,7 @@ PICK_COLS = [c for c in COLS if c != "mask_mean"]
 EXTRA = ["record_sec", "mask_peak_all", "P_pick_prob_all", "S_pick_prob_all"]  # when written
 ALL_COLS = ["mask_peak_all", "P_pick_prob_all", "S_pick_prob_all"]
 # record length (s) of the noise records of each dataset, when a run did not write ``record_sec``
-NOISE_SEC = {"stead": 60.0, "geonet": 90.0, "tw": 90.0, "instance": 90.0}
+NOISE_SEC = {"stead": 60.0, "geonet": 90.0, "tw": 90.0, "instance": 90.0, "rose": 60.0}
 DEFAULT_MODELS = [
     "edge",
     "rpm",
@@ -151,10 +154,13 @@ def _noise_sec(nz: pd.DataFrame, ds: str):
     return NOISE_SEC.get(ds)
 
 
-def records(cfg, m, clean, noise, geonet_noise, picks=False, protocol="native") -> dict:
+def records(
+    cfg, m, clean, noise, geonet_noise, picks=False, protocol="native", rose_noise="none"
+) -> dict:
     """{dataset: (earthquake rows, noise rows)}, one row per record, for one model. ``picks`` (static
     protocol only): the RED-PAN ``_picks.csv`` rows that carry the scored picks of
-    rpm_bench/picks.py instead of the highest-mean-trigger rows."""
+    rpm_bench/picks.py instead of the highest-mean-trigger rows. ``rose_noise="test"``: the RoSE
+    noise rows of ``rose_noise_test.csv``."""
     static = protocol == "static" and m in REDPAN_FAMILY
     if static:
         path = (lambda ds: picks_csv(cfg, m, ds)) if picks else (lambda ds: static_csv(cfg, m, ds))
@@ -187,7 +193,8 @@ def records(cfg, m, clean, noise, geonet_noise, picks=False, protocol="native") 
     out["geonet"] = (g[g.label_type == "earthquake"], gn[gn.label_type == "noise"])
     for ds in shared_sets(protocol)[2:]:
         d = read(ds)
-        out[ds] = (d[d.label_type == "earthquake"], d[d.label_type == "noise"])
+        n = read("rose_noise_test") if ds == "rose" and rose_noise == "test" else d
+        out[ds] = (d[d.label_type == "earthquake"], n[n.label_type == "noise"])
     return out
 
 
@@ -292,6 +299,14 @@ def main():
         "both analyst picks (rpm_bench.results.rose_manual_evids; reads rose_root)",
     )
     p.add_argument(
+        "--rose-noise",
+        choices=["none", "test"],
+        default="none",
+        help="RoSE false positives: none (default) or on the RoSE test noise windows "
+        "(native/<model>/rose_noise_test.csv, the middle 60 s of each window; also for "
+        "--rose-labels manual, unscaled)",
+    )
+    p.add_argument(
         "--exclude",
         nargs="+",
         type=Path,
@@ -309,7 +324,8 @@ def main():
     cfg = config.load(args.config)
     sets = shared_sets(args.protocol)
     clean, noise = stead_heldout(cfg)
-    recs = {m: records(cfg, m, clean, noise, args.geonet_noise, protocol=args.protocol)
+    recs = {m: records(cfg, m, clean, noise, args.geonet_noise, protocol=args.protocol,
+                       rose_noise=args.rose_noise)
             for m in args.models}  # fmt: skip
     drop = read_exclusions(args.exclude) if args.exclude else {}
     removed = exclude(recs, drop, sets) if args.exclude else None
@@ -320,7 +336,7 @@ def main():
             recs[m]["rose"] = (eq[eq.evid.isin(keep)], nz)
     if args.protocol == "native":
         recs = common(recs, args.models)
-    res = {"protocol": args.protocol, "rose_labels": args.rose_labels}
+    res = {"protocol": args.protocol, "rose_labels": args.rose_labels, "rose_noise": args.rose_noise}
     if args.exclude:
         res["exclude"] = dict(
             lists=[str(f) for f in exclusion_files(args.exclude)], removed=removed
@@ -372,7 +388,9 @@ def main():
             if args.protocol == "static" and m in REDPAN_FAMILY:
                 r = records(cfg, m, clean, noise, args.geonet_noise, picks=True, protocol="static")
             else:
-                r = recs[m] if m in recs else records(cfg, m, clean, noise, args.geonet_noise)
+                r = recs[m] if m in recs else records(
+                    cfg, m, clean, noise, args.geonet_noise, rose_noise=args.rose_noise
+                )
             if args.exclude and r is not recs.get(m):  # rows read for the picks alone
                 exclude({m: r}, drop, sets)
             pk[m] = {ds: {ph: pick_f1(*r[ds], ph, COMMON_THR) for ph in "PS"} for ds in sets}

@@ -157,7 +157,7 @@ def make_tree(root: Path):
             pd.DataFrame(rows).drop_duplicates("evid").to_csv(
                 res / "native" / b / f"{ds}.csv", index=False
             )
-        for ds in ("geonet_noise_test", "rocknet_noise_test"):
+        for ds in ("geonet_noise_test", "rocknet_noise_test", "rose_noise_test"):
             rows = [native_row(r) for r in static_rows([f"{ds}_{i}" for i in range(5)], b, True)]
             pd.DataFrame(rows).drop_duplicates("evid").to_csv(
                 res / "native" / b / f"{ds}.csv", index=False

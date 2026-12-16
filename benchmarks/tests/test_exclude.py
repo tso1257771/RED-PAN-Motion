@@ -137,6 +137,32 @@ def test_score_fig3_exclude(tree, lists, tmp_path):
     assert (ex[ex.bin == "noise"].n.values == base[base.bin == "noise"].n.values).all()
 
 
+def test_rose_noise(tree, tmp_path):
+    """``--rose-noise test``: Table III scores RoSE against the RoSE test noise windows and Fig. 3
+    adds them to the pooled noise; a list drops a window named under "rose" (Table III) and
+    "rose_noise_test" (Fig. 3)."""
+    cfg, _ = tree
+    base = _table3(cfg, tmp_path / "base.json")
+    rn = _table3(cfg, tmp_path / "rn.json", "--rose-noise", "test")
+    assert base["rose_noise"] == "none" and rn["rose_noise"] == "test"
+    for m in ("edge", "eqt_stead", "phasenet_instance"):
+        assert base[m]["rose"]["n_noise"] == 0 and rn[m]["rose"]["n_noise"] == 5
+        assert rn[m]["rose"]["n_eq"] == base[m]["rose"]["n_eq"]
+        assert all(rn[m][ds] == base[m][ds] for ds in ("stead", "geonet", "crew", "tw", "instance"))
+    lst = tmp_path / "rose_known_issues.csv"
+    write_list(lst, [("rose_noise_test_0", "noise", "rose", "flag:constant", 0),
+                     ("rose_noise_test_0", "noise", "rose_noise_test", "flag:constant", 0),
+                     ("rose_1", "earthquake", "rose", "late_s", 0)], EVID_COLS)  # fmt: skip
+    ex = _table3(cfg, tmp_path / "ex.json", "--rose-noise", "test", "--exclude", str(lst))
+    assert ex["exclude"]["removed"]["rose"] == {"eq": 1, "noise": 1}
+    assert ex["edge"]["rose"]["n_noise"] == 4
+    noise = lambda t: t[t.bin == "noise"].set_index("key").n  # noqa: E731
+    f_base = noise(_fig3(cfg, tmp_path / "f_base.csv"))
+    f_rn = noise(_fig3(cfg, tmp_path / "f_rn.csv", "--rose-noise", "test"))
+    f_ex = noise(_fig3(cfg, tmp_path / "f_ex.csv", "--rose-noise", "test", "--exclude", str(lst)))
+    assert ((f_rn - f_base) == 5).all() and ((f_rn - f_ex) == 1).all()
+
+
 def _table5(cfg, out, *extra):
     run("score_table5.py", "--config", str(cfg), "--out-json", str(out), *extra)
     with open(out) as fh:

@@ -3,7 +3,9 @@
 
 Earthquakes: the six shared datasets (STEAD: the 16,301 test.npy earthquakes not in the 90 s
 training/validation split). Noise: the pooled test noise of five sets (STEAD, INSTANCE and TW noise
-records of the runs, plus the GeoNet and RockNet test noise; 92,213 records).
+records of the runs, plus the GeoNet and RockNet test noise; 92,213 records). ``--rose-noise test``
+(native protocol) adds a sixth set, the RoSE test noise windows (``rose_noise_test.csv``, the middle
+60 s of each window).
 
 ``--protocol native`` (default): every model's rows come from the sliding-window runs over whole
 records (``run_native.py``, or another runner for the models of ``rpm_bench.extra``), and the
@@ -75,7 +77,7 @@ COLS = [
 ]
 NATIVE_NOISE = ("stead", "instance", "tw", "geonet_noise_test", "rocknet_noise_test")
 NOISE_SEC = {"stead": 60.0, "instance": 90.0, "tw": 90.0, "geonet_noise_test": 90.0,
-             "rocknet_noise_test": 90.0}  # fmt: skip
+             "rocknet_noise_test": 90.0, "rose_noise_test": 60.0}  # fmt: skip
 REDPAN_FAMILY = ("edge", "rpm", "redpan", "redpan_240107")
 LABEL = {
     "edge": "EdgeRP90",
@@ -132,11 +134,12 @@ def pooled_noise_redpan(cfg, model) -> pd.DataFrame:
     return pd.concat(out, ignore_index=True)
 
 
-def pooled_noise_native(cfg, model, drop=None) -> pd.DataFrame:
-    """Native protocol: noise rows of a model over the same five pools, without the records that
-    ``drop`` ({dataset: names}) lists."""
+def pooled_noise_native(cfg, model, drop=None, rose_noise="none") -> pd.DataFrame:
+    """Native protocol: noise rows of a model over the same five pools (and the RoSE test noise
+    windows with ``rose_noise="test"``), without the records that ``drop`` ({dataset: names})
+    lists."""
     out = []
-    for ds in NATIVE_NOISE:
+    for ds in NATIVE_NOISE + (("rose_noise_test",) if rose_noise == "test" else ()):
         f = native_csv(cfg, model, ds)
         head = pd.read_csv(f, nrows=0).columns
         d = per_trace(pd.read_csv(f, usecols=COLS + (["record_sec"] if "record_sec" in head
@@ -211,6 +214,13 @@ def main():
         "analyst picks (rpm_bench.results.rose_manual_evids; reads rose_root), as score_table3.py",
     )
     p.add_argument(
+        "--rose-noise",
+        choices=["none", "test"],
+        default="none",
+        help="pooled noise without (default) or with the RoSE test noise windows "
+        "(native/<model>/rose_noise_test.csv, the middle 60 s of each window); native protocol only",
+    )
+    p.add_argument(
         "--exclude",
         nargs="+",
         type=Path,
@@ -223,6 +233,8 @@ def main():
         "--out", type=Path, default=None, help="default <results_root>/f1_vs_sp_time.csv"
     )
     args = p.parse_args()
+    if args.rose_noise == "test" and args.protocol != "native":
+        p.error("--rose-noise test needs --protocol native")
     logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
     cfg = config.load(args.config)
     clean, _ = stead_heldout(cfg)
@@ -238,7 +250,8 @@ def main():
     for m in args.models:
         static = args.protocol == "static" and m in REDPAN_FAMILY
         paths = {ds: (static_csv if static else native_csv)(cfg, m, ds) for ds in sets}
-        nz = pooled_noise_redpan(cfg, m) if static else pooled_noise_native(cfg, m, drop)
+        nz = (pooled_noise_redpan(cfg, m) if static
+              else pooled_noise_native(cfg, m, drop, args.rose_noise))  # fmt: skip
         eq = load_eq(cfg, paths, clean)
         if args.exclude:
             keep = ~(eq.dataset + "/" + eq.evid).isin(listed)

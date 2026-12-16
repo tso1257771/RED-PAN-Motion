@@ -2,7 +2,9 @@
 
 Every model reads each whole record in windows of its own length that slide with the scheme of
 its release. The last window is aligned to the record end, and a record shorter than the window
-(none in the benchmark) is zero-padded at its end and read in one window.
+(the 60 s STEAD records for the 90 s models) is read in one window and followed by zeros, or by
+the median of each component of the preprocessed record when ``rpm_bench.static.EDGES`` is
+"extend" or "line" (``record_windows``).
 
 SeisBench PhaseNet / EQTransformer (``sliding_inference``): the scheme of ``model.annotate`` with
 the released arguments of the weights (``released_annotate_args``: the class defaults of
@@ -59,6 +61,7 @@ import seisbench.models as sbm
 import torch
 from redpan_motion.utils.waveform import create_gaussian_weights
 
+from . import static
 from .constants import EDGE_SEC, SENTINEL
 from .picks import (  # noqa: F401  (re-exported)
     MIN_PROB,
@@ -95,6 +98,21 @@ def window_offsets(T: int, L: int, stride: int) -> list[int]:
     return offsets
 
 
+def record_windows(wf_3T: np.ndarray, offsets: list[int], L: int) -> np.ndarray:
+    """The windows ``(n, C, L)`` of a preprocessed record ``(C, T)`` that start at ``offsets``.
+    Only a record shorter than ``L`` leaves part of its one window empty: zeros under
+    ``rpm_bench.static.EDGES`` "taper" (the runs of October 2026), the median of each component of
+    the record under "extend" and "line"."""
+    C, T = wf_3T.shape
+    wins = np.zeros((len(offsets), C, L), dtype=np.float32)
+    if T < L and static.EDGES != "taper":
+        wins[:] = np.median(wf_3T, axis=1).astype(np.float32)[None, :, None]
+    for k, off in enumerate(offsets):
+        seg = wf_3T[:, off : min(off + L, T)]
+        wins[k, :, : seg.shape[1]] = seg
+    return wins
+
+
 def released_annotate_args(model) -> dict:
     """The ``annotate`` arguments of a SeisBench model with its released weights: the class
     defaults of ``_annotate_args`` superseded by the ``default_args`` of the weights' metadata,
@@ -125,10 +143,7 @@ def sliding_inference_redpan(handle, wf_TC: np.ndarray, device: str, batch_size:
     wf_3T = wf_TC.T.astype(np.float32, copy=False)
     offsets = window_offsets(T, L, int(round(REDPAN_STEP_SEC * SR)))
     weights = gaussian_weights(L)
-    wins = np.zeros((len(offsets), 3, L), dtype=np.float32)
-    for k, off in enumerate(offsets):
-        seg = wf_3T[:, off : min(off + L, T)]
-        wins[k, :, : seg.shape[1]] = seg
+    wins = record_windows(wf_3T, offsets, L)
     z = wins[:, 2:3, :].copy()
     zmax = np.max(np.abs(z), axis=2, keepdims=True)
     z = np.where(zmax > 1e-9, z / np.where(zmax > 1e-9, zmax, 1.0), z)
@@ -176,10 +191,7 @@ def sliding_inference(model, wf_TC: np.ndarray, kind: str, device: str, componen
     offsets = window_offsets(T, L, L - overlap)
     order = channel_index(component_order or model.component_order)
     wf_3T = wf_TC.T[order].astype(np.float32, copy=False)
-    wins = np.zeros((len(offsets), 3, L), dtype=np.float32)
-    for k, off in enumerate(offsets):
-        seg = wf_3T[:, off : min(off + L, T)]
-        wins[k, :, : seg.shape[1]] = seg
+    wins = record_windows(wf_3T, offsets, L)
 
     x = model.annotate_batch_pre(torch.from_numpy(wins).to(device), args)
     out = model(x)

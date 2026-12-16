@@ -8,7 +8,11 @@ demeaned, tapered (5% Tukey) and filtered over their full length, in windows of 
 slide with the scheme of its release (rpm_bench/native.py: the SeisBench baselines with the
 ``annotate`` arguments of their weights, a window end blinded where another window covers it and
 the record ends kept; the RED-PAN models with the release predictor's 10 s step and Gaussian
-position weights).
+position weights). ``--edges extend`` and ``--edges line`` taper instead only an extension of each
+record end by 2.5% of its length, which is removed after the filter: the median of each component
+("extend") or the level of the record end, from a straight line fitted to its first or last second
+("line"). Both follow a record shorter than a window with the median of the filtered record
+instead of zeros (``rpm_bench.static.EDGES``).
 
 Models (``--model``):
   phasenet_stead phasenet_instance eqt_stead eqt_instance   SeisBench baselines, 1-45 Hz band pass
@@ -16,9 +20,12 @@ Models (``--model``):
   redpan redpan_240107                                     the 60 s RED-PAN, 1-45 Hz band pass
 Datasets: stead geonet crew tw instance rose (Table III; earthquakes + the dataset's noise),
           stead_noise_test, geonet_noise_test, rocknet_noise_test (noise only; Fig. 3 pooled noise),
+          rose_noise_test (noise only: the RoSE test noise windows, each cut to its middle 60 s as
+          the RoSE benchmark reads them; Table III with ``score_table3.py --rose-noise test``),
           romplus (the 90 s ROMPLUS test windows, which the RoSE test traces replace in Table III).
 RoSE: the released test split (``rose_root``), every earthquake trace with both a P and an S label,
-whole (45-178 s); RoSE has no noise records in its splits.
+whole (45-178 s). The noise windows of RoSE data version 3 and later are the dataset
+rose_noise_test.
 The first submission's PN-S / EQT-S STEAD and TW rows used the first 30,000 earthquakes in archive
 order (``--max-eq 30000``); the revision runs every record. Picks and detections are searched
 without the first and last ``--edge-sec`` (default 2 s) of each record, for every model; the rows
@@ -45,7 +52,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from rpm_bench import config, datasets, models
+from rpm_bench import config, datasets, models, static
 from rpm_bench.constants import EDGE_SEC
 from rpm_bench.native import load_model, process_trace
 
@@ -60,7 +67,7 @@ H5_DIRS = {"crew": "CREW", "tw": "TW", "instance": "INSTANCE", "romplus": "ROMPL
 DATASETS = (
     ("stead", "geonet")
     + tuple(H5_DIRS)
-    + ("rose", "stead_noise_test", "geonet_noise_test", "rocknet_noise_test")
+    + ("rose", "stead_noise_test", "geonet_noise_test", "rocknet_noise_test", "rose_noise_test")
 )
 
 
@@ -68,7 +75,7 @@ def source(ds: str, cfg) -> tuple[Path, str]:
     """(location, config key) a dataset is read from, for error messages."""
     if ds in H5_DIRS:
         return cfg["h5_root"] / H5_DIRS[ds], "h5_root"
-    if ds == "rose":
+    if ds in ("rose", "rose_noise_test"):
         return cfg["rose_root"], "rose_root"
     if ds in ("geonet_noise_test", "rocknet_noise_test"):
         return cfg["h5_root"], "h5_root"
@@ -102,6 +109,8 @@ def iterators(ds, cfg, max_eq, max_noise, filt="bp145", evids=None):
         )
     if ds == "rose":
         return datasets.iter_rose_eq(cfg["rose_root"], max_eq, filt=f, evids=evids), iter(())
+    if ds == "rose_noise_test":  # the middle 60 s of each test noise window
+        return iter(()), datasets.iter_rose_noise(cfg["rose_root"], max_noise, filt=f)
     if (
         ds == "stead_noise_test"
     ):  # the original 60 s trace, as the baselines read it from merge.hdf5
@@ -148,6 +157,16 @@ def main():
         help=f"seconds at each record end not searched for picks or detections (default {EDGE_SEC:g})",
     )
     p.add_argument(
+        "--edges",
+        default=static.EDGES,
+        choices=static.EDGE_MODES,
+        help="record ends before the filter: taper (a 5%% Tukey taper on the record, the runs of "
+        "October 2026; default), extend (the median added at both ends and tapered there, "
+        "removed after the filter) or line (the same with the level of each record end, from a "
+        "straight line fitted to its first or last second, instead of the median); under extend "
+        "and line a record shorter than a window is followed by its median",
+    )
+    p.add_argument(
         "--seed",
         type=int,
         default=0,
@@ -170,6 +189,7 @@ def main():
     args = p.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     np.random.seed(args.seed)
+    static.EDGES = args.edges
     cfg = config.load(args.config)
     order = None
     if args.model in BASELINES:
@@ -188,10 +208,11 @@ def main():
     eq_it, nz_it = iterators(args.dataset, cfg, args.max_eq, args.max_noise, filt, evids)
     out = args.out or config.results_dir(cfg, "native", args.model) / f"{args.dataset}.csv"
     logging.info(
-        "model=%s dataset=%s filter=%s edge=%gs channels=%s -> %s",
+        "model=%s dataset=%s filter=%s edges=%s edge=%gs channels=%s -> %s",
         args.model,
         args.dataset,
         filt,
+        static.EDGES,
         args.edge_sec,
         order or "ENZ",
         out,

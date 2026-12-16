@@ -333,6 +333,94 @@ def iter_rose_eq(
         )
 
 
+ROSE_NOISE_COLS = [
+    "trace_name",
+    "trace_name_original",
+    "trace_sampling_rate_hz",
+    "trace_component_order",
+    "split",
+]
+ROSE_NOISE_NPTS = 10000  # every RoSE noise window is 100 s at 100 Hz
+
+
+def rose_noise_records(rose_root: Path, split: str = "test") -> pd.DataFrame:
+    """Noise windows of a RoSE split, in file order: the ``noise<year>`` chunks of data version 3 or
+    later, 100 s each, taken before the P arrival of a RoSE event at one of its stations; a window has
+    the split of that event. Adds ``chunk`` and ``evid``: ``trace_name_original``
+    (``<year>_<event>_<NET.STA.LOC.CH>_pre100`` or ``_pre200``), which is unique."""
+    root = Path(rose_root)
+    if not (root / "chunks").is_file():
+        raise FileNotFoundError(f"{root / 'chunks'} not found; check config key rose_root")
+    chunks = [c for c in (root / "chunks").read_text().split() if c.startswith("noise")]
+    if not chunks:
+        raise FileNotFoundError(f"no noise chunks in {root / 'chunks'} (they came with data version 3)")
+    parts = []
+    for c in chunks:
+        md = pd.read_csv(root / f"metadata{c}.csv", usecols=ROSE_NOISE_COLS, low_memory=False)
+        parts.append(md[md["split"] == split].assign(chunk=c))
+    df = pd.concat(parts, ignore_index=True)
+    if df.trace_name_original.isna().any() or not df.trace_name_original.is_unique:
+        raise ValueError(f"RoSE noise: trace_name_original is empty or repeated in {root}")
+    df["evid"] = df.trace_name_original.astype(str)
+    return df
+
+
+def iter_rose_noise(
+    rose_root: Path,
+    max_noise: int = 0,
+    filt: str = "bp145",
+    split: str = "test",
+    window_s: float = 60.0,
+) -> Iterable[tuple[np.ndarray, dict]]:
+    """RoSE noise windows of a split (``rose_noise_records``), each cut to its middle ``window_s``
+    seconds before preprocessing (default 60: 20 to 80 s, the part that all four screening pickers
+    covered and the cut of the RoSE benchmark) and reordered from the released Z, N, E to E, N, Z. A
+    window that is not 100 Hz or 100 s, has no three channels or holds a non-finite sample in the
+    cut is skipped and counted in a warning."""
+    npts = int(round(window_s / DT))
+    if not 0 < npts <= ROSE_NOISE_NPTS:
+        raise ValueError(f"window_s must be in (0, {ROSE_NOISE_NPTS * DT:g}] s")
+    c0 = (ROSE_NOISE_NPTS - npts) // 2
+    df = rose_noise_records(rose_root, split)
+    n = n_skip = 0
+    for chunk, rows in df.groupby("chunk", sort=False):
+        with h5py.File(Path(rose_root) / f"waveforms{chunk}.hdf5", "r") as h5:
+            for row in rows.itertuples(index=False):
+                if max_noise and n >= max_noise:
+                    break
+                wf = _seisbench_trace(h5, row.trace_name)
+                order = str(row.trace_component_order)
+                if (
+                    float(row.trace_sampling_rate_hz) != 1.0 / DT
+                    or sorted(order) != sorted("ENZ")
+                    or wf.shape != (3, ROSE_NOISE_NPTS)
+                    or not np.isfinite(wf[:, c0 : c0 + npts]).all()
+                ):
+                    n_skip += 1
+                    continue
+                wf = wf[[order.index(c) for c in "ENZ"], c0 : c0 + npts].T.astype(np.float32)
+                yield (
+                    preprocess_array(wf, filt=filt),
+                    dict(
+                        evid=row.evid,
+                        label_type="noise",
+                        labelP_sec=SENTINEL,
+                        labelS_sec=SENTINEL,
+                        polarity_label="",
+                    ),
+                )
+                n += 1
+        if max_noise and n >= max_noise:
+            break
+    if n_skip:
+        log.warning(
+            "RoSE noise: skipped %d of %d windows (sampling rate, length, channels or non-finite "
+            "samples)",
+            n_skip,
+            len(df),
+        )
+
+
 def _parse_arrival(s) -> list:
     """Arrival samples of a metadata cell such as ``"[752]"``; ``[]`` if empty or unparsable."""
     if isinstance(s, str) and s.strip():
