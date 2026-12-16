@@ -2,12 +2,12 @@
 
 Scored pick: ``find_peaks`` on the per-sample probability (height >= 0.1, peaks >= 0.5 s apart);
 on an earthquake record the highest peak within the tolerance window around the label (0.5 s for
-P, 1.0 s for S), on a noise record the highest peak of the record. On whole records (Table III,
+P, 1.0 s for S), on a noise record the highest peak of the record. On whole records (Table II,
 Fig. 3) peaks are searched in the record without its first and last ``EDGE_SEC`` (``inner``; the
 ends of that segment cannot be peaks, and a peak inside an edge cannot hide one outside it); the
 rows then also give the probabilities of a search over the whole record (``*_prob_all`` columns).
 
-Pick F1 at a threshold (Table III, ``score_table3.py --pick-f1``): an earthquake record is a true
+Pick F1 at a threshold (Table II, ``score_table3.py --pick-f1``): an earthquake record is a true
 positive if its scored pick has probability >= threshold (it lies within the tolerance by
 construction), otherwise a false negative; a noise record is a false positive if its scored pick has
 probability >= threshold. F1 = 2 TP / (2 TP + FP + FN), with no detection gate.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""CEED first-motion polarity (Table V): per-record outputs of one 90 s model.
+"""CEED first-motion polarity at the catalog P (score_table5.py): per-record outputs of one 90 s model.
 
 Records: the 99,998 CEED test traces listed in ``ceed_test_ids`` (NC + SC, 2021-2023) with a
 ``trace_p_polarity`` label (U / D / N) in the SeisBench CEED metadata; waveforms from the SeisBench

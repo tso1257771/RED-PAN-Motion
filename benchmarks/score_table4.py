@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Table IV (peak vs mean detector gate) and the S-P-adaptive threshold fit.
+"""Peak against mean detector gate (Table IV of the first submission) and the S-P-adaptive threshold fit.
 
 For each catalog S-P bin ([0,5), [5,10), [10,15), [15,20), [20,+) s) and each gate (mask PEAK or
 MEAN over the trigger), sweep mask 0.2-0.9, P 0.1-0.7, S 0.1-0.6 and keep the triple with the best

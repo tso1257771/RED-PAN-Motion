@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Table V: first-motion polarity on CEED test records with an up or down label.
+"""First-motion polarity at the catalog P on CEED test records with an up or down label (Table V of
+the first submission; Table III is scored in polarity_position/).
 
 Input: polarity/<model>_polarity_per_event.csv from run_polarity.py (3-class softmax [N, U, D] read
 at the labeled P). A record is covered at threshold t if max(P(U), P(D)) >= t; its class is the

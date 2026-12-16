@@ -1,9 +1,10 @@
 #!/usr/bin/env python
-"""Table III with the GeoNet false positives counted on the GeoNet TEST noise.
+"""The model comparison (Table III of the first submission) with the GeoNet false positives
+counted on the GeoNet TEST noise.
 
 ``score_table3.py`` counts GeoNet false positives on the noise of the 2013-2014 holdout archive
 (22,479 records), which overlaps the 90 s training and validation noise. This scorer keeps
-everything else of Table III (same rule: highest-mean trigger per record, threshold 0.3, |dP| <= 0.5 s,
+everything else of that table (same rule: highest-mean trigger per record, threshold 0.3, |dP| <= 0.5 s,
 |dS| <= 1.0 s; same GeoNet holdout earthquakes) and replaces only the GeoNet noise by the noise test
 split of the 90 s GeoNet archive (16,384 records, the GeoNet pool of the pooled noise set, disjoint
 from the training and validation splits). It prints the old and new GeoNet cells, the macro F1
@@ -46,7 +47,7 @@ def _read(path):
 
 
 def score_model(cfg, m, clean, noise):
-    """Table III cells for one model; ``geonet`` = holdout noise (old), ``geonet_test_noise`` = new."""
+    """Table cells for one model; ``geonet`` = holdout noise (old), ``geonet_test_noise`` = new."""
     redpan = m in REDPAN_FAMILY
     path = (lambda ds: static_csv(cfg, m, ds)) if redpan else (lambda ds: native_csv(cfg, m, ds))
     row = {}

@@ -98,7 +98,7 @@ without the split, so a later split's shard overwrote an earlier split's shard w
 | test | 651,607 | 601,607 (2021–2023) | shard 9: 50,000 |
 
 H5 files and CSVs were overwritten together, so every surviving row is consistent. The CEED-SC test
-set of Tables II and IV, 577,994 records after the clean-up, is part of CEED's 2021–2023 test split,
+set of the static test, 577,994 records after the clean-up, is part of CEED's 2021–2023 test split,
 so it remains held out. The CEED_SC singleEQ training split covers 2015–2019 only. The CEED_SC
 MOSAIC archive, built separately from the SeisBench cache by RED-PAN's mosaic adapter, does not
 go through this converter.

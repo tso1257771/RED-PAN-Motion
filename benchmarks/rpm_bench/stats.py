@@ -1,4 +1,4 @@
-"""Bootstrap intervals for the scores of the scorers (Tables II and III, Fig. 3).
+"""Bootstrap intervals for the scores of the scorers (Table II, Fig. 3, the static test).
 
 Records of one earthquake are correlated (one event, several stations), so earthquake records are
 resampled by event: the events of a dataset are drawn with replacement and each drawn event brings

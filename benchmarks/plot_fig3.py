@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Fig. 3: plot joint recall (or F1) against S-P time from ``f1_vs_sp_time.csv`` (score_fig3.py).
 
-One axis: the score of each model in each S-P bin at the fixed threshold of Table III, with the
+One axis: the score of each model in each S-P bin at the fixed threshold of Table II, with the
 bootstrap 95% interval as an error bar when the CSV has it (``--metric recall``: recall_lo/hi;
 ``F1``: F1_lo/hi). The number of earthquake records in each bin is printed under its tick label.
 ``--metric F1_fit`` plots the first submission's curve (thresholds fitted in each bin, no interval).
@@ -19,7 +19,7 @@ from pathlib import Path
 
 from rpm_bench import config, extra
 
-# keys of score_fig3.py -> the names of Table III
+# keys of score_fig3.py -> the names of Table II
 DISPLAY = {
     "edge": "Edge-RPM",
     "rpm": "RP-Motion",

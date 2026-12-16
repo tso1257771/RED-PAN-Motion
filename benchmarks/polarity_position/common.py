@@ -50,7 +50,7 @@ def sha256_file(path: str | Path) -> str:
 
 
 def load_records(path: str | Path, distinct: bool = True, limit: int = 0) -> pd.DataFrame:
-    """Read the Table V list in stable order and optionally remove repeats."""
+    """Read the CEED test list (score_table5.py) in stable order and optionally remove repeats."""
     out = pd.read_csv(path)
     required = {
         "row",

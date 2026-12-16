@@ -33,7 +33,7 @@ Revision outputs (key ``revision`` of the JSON; the grid outputs above are kept 
               (``M_PROB_WIDE``), to check whether the F1 maximum lies at the edge of the grid
   cadence     at the fixed point and at each model's fire-ASAP point: predictions updated every
               ``interval`` s instead of 0.05 s, the shortest multiple of 0.05 s not below the
-              model's single-core Jetson latency (``LATENCY_MS``, Table V; ``--latency-ms``). The
+              model's single-core Jetson latency (``LATENCY_MS``, Table IV; ``--latency-ms``). The
               0.05 s windows are subsampled at every phase and the scores averaged over the phases;
               ``delay_with_latency`` and ``report_after_p_with_latency`` add the latency.
 
@@ -73,7 +73,7 @@ NAMES = {
 MATCHED_FILE = Path(__file__).resolve().parent / "data" / "eew_matched800_noise.txt"
 STEP = 0.05  # replay cadence (s): one window every 0.05 s
 WINDOW_SEC = {"edge": 90.0, "rpm": 90.0, "redpan": 60.0, "redpan_240107": 60.0}
-# median single-core latency on the Jetson Nano (ms; Table V, FP32)
+# median single-core latency on the Jetson Nano (ms; Table IV, FP32)
 LATENCY_MS = {"edge": 117.3, "rpm": 329.3, "redpan": 63.6, "redpan_240107": 63.6}
 
 
@@ -258,7 +258,7 @@ def main():
         type=float,
         nargs="+",
         default=None,
-        help="per-model latency (ms) for the update interval, in --models order (default: Table V)",
+        help="per-model latency (ms) for the update interval, in --models order (default: Table IV)",
     )
     ap.add_argument("--out-json", type=Path, default=None, help="also write the scores as JSON")
     args = ap.parse_args()

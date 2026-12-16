@@ -1,4 +1,4 @@
-"""CEED first-motion polarity benchmark helpers (Table V). The logic is copied unchanged from the
+"""CEED first-motion polarity benchmark helpers (run_polarity.py). The logic is copied unchanged from the
 harness that produced the manuscript numbers.
 
 Per record: one window of 9,000 samples centred on the catalog P (zero-filled past the record),

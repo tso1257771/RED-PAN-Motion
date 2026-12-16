@@ -1,5 +1,6 @@
 #!/usr/bin/env python
-"""Table II: joint F1 of the RED-PAN models on the eight test sets, and the detector-trigger count.
+"""Static test: joint F1 of the RED-PAN models on the eight test sets, and the detector-trigger count
+(Table II of the first submission; Table II of December 2026 is scored by score_table3.py).
 
 Rule (Methods): per record only the trigger with the highest MEAN mask is scored (mask smoothed
 over 10 samples, trigger_onset 0.1 - as written by run_static.py / run_noise.py).

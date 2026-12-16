@@ -9,7 +9,7 @@ pandas==2.2.2
 h5py==3.11.0
 obspy==1.5.0
 torch==2.5.1          # any CUDA build; CPU also works
-seisbench==0.11.0     # PhaseNet / EQTransformer baselines (Table III, Fig. 3)
+seisbench==0.11.0     # PhaseNet / EQTransformer baselines (Table II, Fig. 3)
 onnx==1.21.0          # INT8 check
 onnxruntime==1.24.2   # INT8 check (static quantization + inference)
 PyYAML==6.0.1

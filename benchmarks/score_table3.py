@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Table III: joint F1 on the six datasets shared with the pretrained PhaseNet and EQTransformer.
+"""Table II: joint F1 on the six datasets shared with the pretrained PhaseNet and EQTransformer.
 
 Protocol (``--protocol native``, the default): every model, the RED-PAN models included, reads each
 whole record in windows of its own length that slide as in its release (``run_native.py``: the
@@ -230,7 +230,7 @@ def exclude(recs: dict, drop: dict, sets) -> dict:
         if ds in sets or not names:
             continue
         if ds == "ceed_polarity":  # the polarity list of the same folder: for the polarity scorers
-            logging.info("%d listed CEED polarity records: not a Table III dataset", len(names))
+            logging.info("%d listed CEED polarity records: not a Table II dataset", len(names))
         else:
             logging.warning("%d listed %s records ignored: not a scored dataset", len(names), ds)
     return removed

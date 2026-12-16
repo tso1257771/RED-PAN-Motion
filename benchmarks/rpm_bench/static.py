@@ -326,7 +326,7 @@ def run_static(
         pol_np = polarity_tensor[0].cpu().numpy()
         # Channel 0 for every head shape (as in the manuscript code). For the 3-class [N, U, D]
         # softmax of edge / rpm this is P(None), so the ``polarity_at_P`` column holds P(None) at
-        # the P pick, not a signed polarity. No scorer reads that column (Table V uses
+        # the P pick, not a signed polarity. No scorer reads that column (score_table5.py uses
         # run_polarity.py); the name is kept so the CSVs match the archived outputs.
         polarity = pol_np[0]
 

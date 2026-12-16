@@ -1,6 +1,6 @@
 """The revision's scoring rules on synthetic inputs: the bootstrap and its event keys, the channel
 order of the SeisBench baselines, the streaming replay at equal noise span, at the update interval a
-model can sustain and at the earliest report, and the Table II false positives on recorded noise.
+model can sustain and at the earliest report, and the static test's false positives on recorded noise.
 
     cd benchmarks && python -m pytest -q tests/test_revision.py
 """

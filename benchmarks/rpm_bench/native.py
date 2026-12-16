@@ -1,4 +1,4 @@
-"""Sliding-window inference over whole records: the common protocol of Table III and Fig. 3.
+"""Sliding-window inference over whole records: the common protocol of Table II and Fig. 3.
 
 Every model reads each whole record in windows of its own length that slide with the scheme of
 its release. The last window is aligned to the record end, and a record shorter than the window

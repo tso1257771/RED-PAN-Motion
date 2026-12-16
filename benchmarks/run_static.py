@@ -15,11 +15,11 @@ leaves the record. Noise records: centre crop (or the original 60 s for STEAD te
 
 Datasets (``--dataset``):
   ceed_nc ceed_sc crew instance romplus tw   90 s HDF5 test splits (earthquakes; INSTANCE/TW also noise)
-  stead_h5                                   STEAD HDF5 test split (Table II, IV)
+  stead_h5                                   STEAD HDF5 test split (static test, score_table4.py)
   geonet_val                                 GeoNet HDF5 validation split (not in the manuscript)
-  stead                                      original STEAD test.npy earthquakes + noise (Table III, Fig. 3)
-  geonet                                     GeoNet 2013-2014 holdout, earthquakes + noise (Table II-IV, Fig. 3)
-  stead_noise_test                           STEAD official test noise only (Table III STEAD noise)
+  stead                                      original STEAD test.npy earthquakes + noise (--protocol static)
+  geonet                                     GeoNet 2013-2014 holdout, earthquakes + noise (static test, score_table4.py)
+  stead_noise_test                           STEAD official test noise only (STEAD noise, --protocol static)
 
 Large splits can be run in chunks with ``--rows start:stop``; the slice applies to the earthquake
 records only (the noise iterator reads the whole noise split), so pass ``--no-noise`` to every
@@ -141,7 +141,7 @@ def main():
         "--picks",
         action="store_true",
         help="also write one row per record with the scored P and S picks of the native rule "
-        "(rpm_bench/picks.py) to <out stem>_picks.csv, for the Table III pick F1",
+        "(rpm_bench/picks.py) to <out stem>_picks.csv, for the pick F1 of score_table3.py",
     )
     p.add_argument(
         "--evids",

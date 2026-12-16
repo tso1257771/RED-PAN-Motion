@@ -12,7 +12,7 @@ the import path), or else ``benchmarks/extra_models.py`` when that file exists. 
 ``FIG3_ORDER``
     the default ``--models`` of ``plot_fig3.py``, in legend and color order.
 ``LABELS``
-    ``{key: display name}`` for Table III, Fig. 3 and the polarity tables and plot.
+    ``{key: display name}`` for Table II, Fig. 3 and the polarity tables and plot.
 ``POLARITY_STYLES``
     ``{key: (color, marker)}`` for ``polarity_position/plot.py``.
 ``CONFIG_DEFAULTS``

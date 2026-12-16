@@ -1,5 +1,5 @@
 """The exclusion lists (rpm_bench.results.read_exclusions) and ``--exclude`` of the scorers: Table
-III, Fig. 3, Table V and the polarity-position scorers drop the listed records, on the synthetic
+II, Fig. 3, score_table5.py and the polarity-position scorers drop the listed records, on the synthetic
 results tree of test_smoke.py."""
 
 from __future__ import annotations
@@ -138,8 +138,8 @@ def test_score_fig3_exclude(tree, lists, tmp_path):
 
 
 def test_rose_noise(tree, tmp_path):
-    """``--rose-noise test``: Table III scores RoSE against the RoSE test noise windows and Fig. 3
-    adds them to the pooled noise; a list drops a window named under "rose" (Table III) and
+    """``--rose-noise test``: Table II scores RoSE against the RoSE test noise windows and Fig. 3
+    adds them to the pooled noise; a list drops a window named under "rose" (Table II) and
     "rose_noise_test" (Fig. 3)."""
     cfg, _ = tree
     base = _table3(cfg, tmp_path / "base.json")

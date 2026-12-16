@@ -1,7 +1,7 @@
 """Paths of the run outputs the scorers read (all under ``results_root``):
 
 static/<model>/<dataset>.csv                  run_static.py
-static/<model>/<dataset>_picks.csv            run_static.py --picks (Table III pick F1)
+static/<model>/<dataset>_picks.csv            run_static.py --picks (pick F1, --protocol static)
 noise/<model>/noisefp[_triggers]_<POOL>.csv   run_noise.py
 native/<model>/<dataset>.csv                  run_native.py
 polarity/<model>_polarity_per_event.csv       run_polarity.py
@@ -14,7 +14,7 @@ import json
 from pathlib import Path
 
 POOLS = ("STEAD_test", "GeoNet_test", "INSTANCE_test", "RockNet_test", "TW_test")  # 92,213 records
-# Table II; GeoNet = the 2013-2014 holdout (70,583 earthquakes), as in the manuscript
+# static test (score_table2.py); GeoNet = the 2013-2014 holdout (70,583 earthquakes), as in the manuscript
 TABLE2_SETS = ("ceed_nc", "ceed_sc", "crew", "geonet", "instance", "romplus", "stead_h5", "tw")
 HELDOUT_SETS = (
     "ceed_nc",
@@ -25,8 +25,8 @@ HELDOUT_SETS = (
     "romplus",
     "stead_h5",
     "tw",
-)  # Table IV, II-E
-SHARED_SETS = ("stead", "geonet", "crew", "tw", "instance", "rose")  # Table III, Fig. 3
+)  # score_table4.py, score_duration.py
+SHARED_SETS = ("stead", "geonet", "crew", "tw", "instance", "rose")  # Table II, Fig. 3
 # the first submission's Table III and Fig. 3 (``--protocol static``): the 90 s ROMPLUS test windows
 # in place of the RoSE test traces
 STATIC_SHARED_SETS = SHARED_SETS[:-1] + ("romplus",)
@@ -46,7 +46,7 @@ NAME = {
 
 
 def shared_sets(protocol: str = "native") -> tuple[str, ...]:
-    """The six datasets of Table III and Fig. 3 under ``protocol`` (native or static)."""
+    """The six datasets of Table II and Fig. 3 under ``protocol`` (native or static)."""
     return STATIC_SHARED_SETS if protocol == "static" else SHARED_SETS
 
 

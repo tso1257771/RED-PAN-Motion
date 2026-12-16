@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Build the GeoNet 2013-2014 holdout used by Table III, Table IV and Fig. 3 (not used in training).
+"""Build the GeoNet 2013-2014 holdout used by Table II and Fig. 3 (not used in training).
 
 Source: the GeoNet benchmark dataset (``geonet_source_root``):
   event_dataset/metadata/metadata_events_<year>.csv, event_dataset/waveform_data/{units,counts}/waveforms_*_<year>.h5

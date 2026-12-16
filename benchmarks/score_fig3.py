@@ -15,7 +15,7 @@ submission.
 
 For each model and S-P bin (``--edges``, seconds; default 0, 5, ..., 30, 45, 60, inf):
   n, n_<dataset>        earthquake records in the bin, in total and by dataset
-  recall, F1            at the fixed threshold of Table III (detection, P and S >= 0.3), with the
+  recall, F1            at the fixed threshold of Table II (detection, P and S >= 0.3), with the
                         pooled-noise false positives of the model charged to every bin for F1
   recall_lo, recall_hi, F1_lo, F1_hi
                         bootstrap 95% intervals (earthquakes resampled by event, the pooled noise by

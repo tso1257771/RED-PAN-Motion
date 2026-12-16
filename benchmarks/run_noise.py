@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Pooled test noise (Tables II and IV, Fig. 3): one model on one noise pool.
+"""Pooled test noise (score_table2.py, score_table4.py): one model on one noise pool.
 
 The pooled noise of the manuscript is 92,213 records in five pools:
 

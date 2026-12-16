@@ -10,7 +10,7 @@ metadata and written to ``<results_root>/events/<dataset>.csv`` (columns ``recor
   crew    metadata<chunk>.csv of ``crew_root``: <chunk>/<trace_name> -> source_id
 
 TW, INSTANCE, ROMPLUS, RoSE and CEED names contain the event, so they need no map. With ``--check``, the
-script also reports, for each dataset scored by Table III and Fig. 3, how many records the native
+script also reports, for each dataset scored by Table II and Fig. 3, how many records the native
 rows of ``--check-model`` map to how many events (the CREW test windows: 47,678 records from 18,497
 events).
 
@@ -71,7 +71,7 @@ def crew_map(cfg) -> pd.DataFrame:
 
 
 def check(cfg, model: str) -> dict:
-    """Records and events of each Table III dataset in the native rows of ``model``."""
+    """Records and events of each Table II dataset in the native rows of ``model``."""
     names = {}
     for ds in SHARED_SETS:
         f = native_csv(cfg, model, ds)

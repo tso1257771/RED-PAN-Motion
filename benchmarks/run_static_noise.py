@@ -1,7 +1,7 @@
 #!/usr/bin/env python
 """Static-protocol rows (as run_static.py) for the noise-only test split of a 90 s HDF5 archive.
 
-Used for the Table III GeoNet column with the GeoNet TEST noise (16,384 records, the GeoNet pool of
+Used for the GeoNet column of score_table3.py --protocol static with the GeoNet TEST noise (16,384 records, the GeoNet pool of
 the pooled noise) instead of the holdout-archive noise (22,479 records, which overlap the 90 s training
 and validation splits). Records are preprocessed with the model's filter (after demean and a 5%
 taper) and centre-cropped to the model window (the 60 s RED-PAN reads samples 1500:7500), exactly as
@@ -52,7 +52,7 @@ def main():
         "--picks",
         action="store_true",
         help="also write the scored P and S picks per record (rpm_bench/picks.py) to "
-        "<out stem>_picks.csv, for the Table III pick F1",
+        "<out stem>_picks.csv, for the pick F1 of score_table3.py",
     )
     p.add_argument("--device", default=models.default_device())
     args = p.parse_args()

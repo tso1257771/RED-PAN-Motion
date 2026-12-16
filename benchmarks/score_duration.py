@@ -1,9 +1,9 @@
 #!/usr/bin/env python
-"""Section II-E: Edge-RED-PAN-Motion mask-trigger duration against catalog S-P time.
+"""Edge-RED-PAN-Motion mask-trigger duration against catalog S-P time.
 
 Triggers: every trigger row of every earthquake record (mask smoothed over 10 samples,
 trigger_onset 0.1, as written by run_static.py) with catalog S-P > 0, on the held-out sets of
-Table IV (static/edge/{ceed_nc,ceed_sc,crew,geonet,instance,romplus,stead_h5,tw}.csv).
+score_table4.py (static/edge/{ceed_nc,ceed_sc,crew,geonet,instance,romplus,stead_h5,tw}.csv).
 Reports the number of triggers, Pearson and Spearman correlation of duration (end - start) with
 S-P, and the median S-P per duration bin (edges 6, 12, 18, 24 s, as in redpan_motion.sp_thresholds).
 ``--best-trigger`` restricts to the highest-mean trigger of each record.
