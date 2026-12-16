@@ -17,6 +17,7 @@ from pathlib import Path
 import h5py
 import numpy as np
 import pandas as pd
+from scipy.signal import firwin, lfilter, minimum_phase
 
 from .constants import DT, SENTINEL
 from .static import preprocess_array, restore_taper
@@ -419,6 +420,83 @@ def iter_rose_noise(
             n_skip,
             len(df),
         )
+
+
+AMBER_RATE_HZ = 2000.0
+AMBER_EXTRA = ("2", "3", "4")  # further events in the window of a record
+
+
+def amber_records(amber_root: Path, split: str = "test") -> pd.DataFrame:
+    """The scored records of a split of the AMBER release (``metadata.csv``): its noise records, and
+    the earthquake records on which every event has a P pick and a later S pick within the record.
+    ``evid`` is ``<event_id>#<station>``; the earthquake records come first, in file order."""
+    m = pd.read_csv(Path(amber_root) / "metadata.csv", low_memory=False)
+    if not m["trace_sampling_rate_hz"].eq(AMBER_RATE_HZ).all():
+        raise ValueError(f"expected every AMBER record at {AMBER_RATE_HZ:g} Hz")
+    if not m["trace_component_order"].eq("NEZ").all():
+        raise ValueError("expected the AMBER component order N, E, Z")
+    addr = m["trace_name"].str.extract(r"^(bucket\d+)\$(\d+),:3,:(\d+)$")
+    if addr.isna().to_numpy().any():
+        raise ValueError("AMBER trace_name values that are not bucket<n>$<row>,:3,:<npts>")
+    m["bucket"], m["bucket_row"], m["npts"] = addr[0], addr[1].astype(int), addr[2].astype(int)
+    m["evid"] = m["event_id"].astype(str) + "#" + m["station"].astype(int).astype(str)
+    p, s = m["trace_p_arrival_sample"], m["trace_s_arrival_sample"]
+    ok = p.ge(0) & s.gt(p) & s.lt(m["npts"])
+    for k in AMBER_EXTRA:
+        pk, sk = m[f"trace_p{k}_arrival_sample"], m[f"trace_s{k}_arrival_sample"]
+        ok &= (pk.isna() & sk.isna()) | sk.gt(pk)
+    test = m["split"].eq(split)
+    return pd.concat(
+        [m[test & m["trace_category"].eq("earthquake") & ok], m[test & m["trace_category"].eq("noise")]],
+        ignore_index=True,
+    )
+
+
+def decimate_minimum_phase(x: np.ndarray, down: int) -> np.ndarray:
+    """``(C, n)`` low-pass filtered and reduced to every ``down``-th sample. The filter has minimum
+    phase, so no energy precedes an arrival. It runs in over the mirror image of the first samples,
+    so the output starts at the level of the record."""
+    h = firwin(6 * down + 1, 0.8 / down, window=("kaiser", 4.0))
+    taps = minimum_phase(np.convolve(h, h), method="homomorphic")
+    taps = taps / taps.sum()
+    lead = min(len(taps) - 1, x.shape[-1] - 1)
+    y = lfilter(taps, 1.0, np.concatenate([x[..., lead:0:-1], x], axis=-1), axis=-1)
+    return y[..., lead::down]
+
+
+def iter_amber(
+    amber_root: Path,
+    kind: str,
+    max_n: int = 0,
+    filt: str = "bp145",
+    down: int = 1,
+    split: str = "test",
+) -> Iterable[tuple[np.ndarray, dict]]:
+    """AMBER downhole microseismic records (``amber_records``), read as if they were sampled at
+    100 Hz: at the released 2 kHz, or decimated by ``down`` (2 gives 1 kHz). Labels and picks are in
+    model time, samples / 100. ``kind``: "eq" or "noise"."""
+    df = amber_records(amber_root, split)
+    df = df[df["trace_category"].eq("noise" if kind == "noise" else "earthquake")]
+    df = df.head(max_n) if max_n else df
+    with h5py.File(Path(amber_root) / "waveforms.hdf5", "r") as h5:
+        for row in df.itertuples(index=False):
+            wf = h5["data"][row.bucket][row.bucket_row, :, : row.npts].astype(np.float64)[[1, 0, 2]]
+            if down > 1:
+                wf = decimate_minimum_phase(wf, down)
+            sec = [SENTINEL, SENTINEL]
+            if kind != "noise":
+                sec = [float(v) / down / 100.0  # not * DT: a pick can lie exactly on the tolerance
+                       for v in (row.trace_p_arrival_sample, row.trace_s_arrival_sample)]  # fmt: skip
+            yield (
+                preprocess_array(np.ascontiguousarray(wf.T, dtype=np.float32), filt=filt),
+                dict(
+                    evid=row.evid,
+                    label_type="noise" if kind == "noise" else "earthquake",
+                    labelP_sec=sec[0],
+                    labelS_sec=sec[1],
+                    polarity_label="",
+                ),
+            )
 
 
 def _parse_arrival(s) -> list:

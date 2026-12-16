@@ -40,6 +40,8 @@ DEFAULTS: dict[str, str] = {
     # released RoSE files in SeisBench format (chunks, metadata<chunk>.csv, waveforms<chunk>.hdf5),
     # 10.5281/zenodo.23681945
     "rose_root": "{data_root}/RoSE",
+    # AMBER release: metadata.csv, waveforms.hdf5, 10.5281/zenodo.18944111
+    "amber_root": "{data_root}/AMBER",
     # SeisBench CEED cache (metadata*.csv, waveforms*.hdf5) and the 99,998-trace test list
     "ceed_cache": "{data_root}/seisbench_cache/datasets/ceed",
     "ceed_test_ids": "{data_root}/ceed_test_ids_100k.npy",
@@ -47,7 +49,7 @@ DEFAULTS: dict[str, str] = {
     "eew_root": "{data_root}/TW_EEW",
     # the RED-PAN 2022 paper model converted to PyTorch (README, "RED-PAN 2022 model")
     "redpan_paper_ckpt": "{data_root}/checkpoints/redpan_60s_paper/best.pt",
-    # polarity-position benchmark (Table IV, polarity_position/): released weights of the two
+    # polarity-position benchmark (Table III, polarity_position/): released weights of the two
     # first-motion classifiers
     "ross_json": "{data_root}/polarity_baselines/ross/model_fm.json",
     "ross_h5": "{data_root}/polarity_baselines/ross/model_fm_best.hdf5",

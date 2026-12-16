@@ -7,17 +7,16 @@ those of the manuscript of December 2026:
 | Manuscript | Contents | Code |
 |---|---|---|
 | Table II | detection and picking, every model on six earthquake datasets | `run_native.py`, `score_table3.py` |
-| Table II, AMBER column | the same models on downhole microseismic records | not in this repository |
+| Table II, AMBER column | the same models on downhole microseismic records | `run_native.py --dataset amber`, `score_amber.py` |
 | Fig. 3 | joint recall against S-P time | `score_fig3.py`, `plot_fig3.py` |
 | Table III | first-motion polarity at shifted P positions | `polarity_position/` |
 | Table IV, upper part | latency and memory on the Jetson Nano | `scripts/benchmarks/device/` of the repository |
 | Table IV, lower part | streaming replay | `run_streaming.py`, `score_streaming.py` |
 
-The names of the programs and their `--help` texts keep the numbers of the version of October 2026,
-in which Table II was the static test of the RED-PAN models on eight test sets, Table III the
-comparison of all models (now Table II), Table IV the polarity test (now Table III), Table V the
-device measurements and Table VI the streaming replay (both now Table IV). So `score_table3.py`
-scores Table II.
+The names of the programs keep the numbers of the version of October 2026, in which Table II was the
+static test of the RED-PAN models on eight test sets, Table III the comparison of all models (now
+Table II), Table IV the polarity test (now Table III), Table V the device measurements and Table VI
+the streaming replay (both now Table IV). So `score_table3.py` scores Table II.
 
 The defaults follow the revised protocol ([Revision protocol](#revision-protocol)), with two
 exceptions that Table II and Fig. 3 need on the command line: `--edges line` for the runs and
@@ -74,8 +73,7 @@ what the module may define: the keys added to the default model lists of `score_
 polarity models for `polarity_position/`. Without such a module, every default is the set of
 models run here. The
 PhaseNet+ rows of the manuscript (Table II, Fig. 3 and Table III) come from runners that are not
-part of this repository. They use the authors' EQNet code and released weights. The program of the
-AMBER column of Table II is not part of it either.
+part of this repository. They use the authors' EQNet code and released weights.
 
 ## Revision protocol
 
@@ -198,6 +196,7 @@ open('stead_heldout_evids.txt', 'w').write('\n'.join(sorted(r.stead_heldout(c)[0
 | Output | Runs (once per model / dataset) | Scorer |
 |---|---|---|
 | **Table II** (six datasets, threshold 0.3, joint F1 and P and S pick F1) | `run_native.py --model X --dataset D --edges line` for X in `M` and `B`, for D in `stead geonet geonet_noise_test crew tw instance rose rose_noise_test` (`--evids stead_heldout_evids.txt` for `stead`) | `build_event_maps.py`, then `score_table3.py --pick-f1 --rose-labels manual --rose-noise test --exclude LIST` (LIST: the RoSE records left out, see above; add `overlap/` for the values without the test records in training) |
+| **Table II**, AMBER column (and the comparison at 1 kHz) | `run_native.py --model X --dataset amber --edges line` for X in `M` and `B` (`--dataset amber_1khz` for 1 kHz) | `score_amber.py` (`--datasets amber amber_1khz`) |
 | **Fig. 3** (`f1_vs_sp_time.csv`) | the Table II runs, plus `run_native.py --model X --dataset rocknet_noise_test --edges line` (the pooled noise is the noise of the Table II runs and the RockNet test noise) | `score_fig3.py --rose-labels manual --rose-noise test --exclude LIST`, then `plot_fig3.py` |
 | **Table III** (polarity at shifted P positions) | `polarity_position/`: `run_dense.py` (Edge-RED-PAN-Motion, RED-PAN-Motion) and `run_short.py` (Ross et al., DiTingMotion; also with `--p-from-cache`) | `polarity_position/score.py`, `score_at_pick.py` (`--exclude overlap/ceed_polarity_test_exclude.csv`); see `polarity_position/README.md` |
 | **Table IV**, latency and memory | `scripts/benchmarks/device/` of the repository (`README.md` there) | — |
@@ -255,6 +254,7 @@ run can be restarted and skips the finished events.
 | `stead_root` | original STEAD release `merge.hdf5`, `merge.csv`, and the test trace list `test.npy` (126,566 names: 103,040 earthquakes, 23,526 noise; md5 `debefda348742abad1ce72f9d8541838`) | Table II, Fig. 3, noise builder | STEAD (Mousavi et al., 2019) |
 | `geonet_holdout_root` | GeoNet 2013–2014 holdout: `metadata.csv` + `waveforms/<trace>.npy` (70,583 earthquakes, 270 s, P at 90 s) and `metadata_noise.csv` + `noise_waveforms/` (22,479 noise records, 120 s) | Table II, Fig. 3, static runs | `build_geonet_holdout.py` from `geonet_source_root` (the GeoNet benchmark dataset: `event_dataset/{metadata,waveform_data}`, `noise_dataset/{metadata,waveform_data}`) |
 | `rose_root` | released RoSE files in SeisBench format: `chunks`, `metadata<chunk>.csv`, `waveforms<chunk>.hdf5` (Z, N, E, raw counts, 100 Hz); the earthquake chunks (`--dataset rose`) and the `noise<year>` chunks (`--dataset rose_noise_test`) | Table II, Fig. 3 | RoSE version 8 (Zenodo, restricted access) |
+| `amber_root` | AMBER release: `metadata.csv`, `waveforms.hdf5` (N, E, Z, 2 kHz). The test split is the one of the release; the earthquake records scored are those on which every event has a P pick and a later S pick within the record | Table II, AMBER column | AMBER (Zenodo, 10.5281/zenodo.18944111) |
 | `ceed_cache`, `ceed_test_ids` | SeisBench CEED cache (`metadata*.csv`, `waveforms<region><year>.hdf5`) and `ceed_test_ids_100k.npy` (99,998 NC + SC traces, 2021–2023; md5 `f96aef3fe2e28dc7e5f3b31bf2d196db`, 14 MB, distributed with the release, not in git) | `run_polarity.py`, `polarity_position/` (Table III) | CEED (SeisBench) |
 | `eew_root` | `EQ_Mw4_to_6.9/<network>_<evid>/*.sac` (437 events) and `noise/sac_120s_{CWB_StrongMotion,Palert}/<id>/*.sac` (4,370 records of 120 s) | streaming replay | Taiwan strong-motion and P-alert records (restricted) |
 | `redpan_paper_ckpt` | the RED-PAN 2022 paper model in PyTorch | `--model redpan` | [RED-PAN 2022 model](#red-pan-2022-model) |
@@ -333,6 +333,11 @@ benchmark PC before the revision, with the first-submission options:
   edges with spectrum-matched noise from numpy's global generator, which `run_native.py` seeds
   (`--seed`, default 0). A run that reads the whole 120 s record without the seed differs between
   re-runs on those records. The 90 s static crop leaves the edges out.
+- **AMBER runs:** `run_native.py --edges line` and `score_amber.py` were run on a fresh download of
+  the release for the seven models of this repository, at 2 and 1 kHz. Joint, P and S F1, the joint
+  hits, the false positives and the pick errors equal the values saved for the manuscript. Set
+  `NVIDIA_TF32_OVERRIDE=0` for this. Without it, PyTorch uses reduced precision (TF32) in the
+  convolutions on recent NVIDIA GPUs, and a few picks near the threshold or the tolerance change.
 - **Re-verified after the code cleanup (cce69a9):** every scorer's output is byte-identical to the
   pre-cleanup code (9314d78) on the archived outputs, and the runners are bit-identical between the
   two versions.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Sliding-window runs over whole records, the common protocol of Table III and Fig. 3.
+"""Sliding-window runs over whole records, the common protocol of Table II and Fig. 3.
 
 Writes ``<results_root>/native/<model>/<dataset>.csv`` in the static-run schema (one row per
 record; ``mask_peak`` = ``mask_mean`` = the record's detection peak, picks = the best peak inside
@@ -18,11 +18,14 @@ Models (``--model``):
   phasenet_stead phasenet_instance eqt_stead eqt_instance   SeisBench baselines, 1-45 Hz band pass
   edge rpm                                                 the 90 s models, 1 Hz high pass
   redpan redpan_240107                                     the 60 s RED-PAN, 1-45 Hz band pass
-Datasets: stead geonet crew tw instance rose (Table III; earthquakes + the dataset's noise),
+Datasets: stead geonet crew tw instance rose (Table II; earthquakes + the dataset's noise),
           stead_noise_test, geonet_noise_test, rocknet_noise_test (noise only; Fig. 3 pooled noise),
           rose_noise_test (noise only: the RoSE test noise windows, each cut to its middle 60 s as
-          the RoSE benchmark reads them; Table III with ``score_table3.py --rose-noise test``),
-          romplus (the 90 s ROMPLUS test windows, which the RoSE test traces replace in Table III).
+          the RoSE benchmark reads them; Table II with ``score_table3.py --rose-noise test``),
+          romplus (the 90 s ROMPLUS test windows, which the RoSE test traces replace in Table II),
+          amber, amber_1khz (the test split of the AMBER downhole microseismic records at 2 kHz and
+          decimated to 1 kHz, read as if sampled at 100 Hz, so all times in the rows are samples /
+          100; AMBER column of Table II, scored by ``score_amber.py``).
 RoSE: the released test split (``rose_root``), every earthquake trace with both a P and an S label,
 whole (45-178 s). The noise windows of RoSE data version 3 and later are the dataset
 rose_noise_test.
@@ -68,6 +71,7 @@ DATASETS = (
     ("stead", "geonet")
     + tuple(H5_DIRS)
     + ("rose", "stead_noise_test", "geonet_noise_test", "rocknet_noise_test", "rose_noise_test")
+    + ("amber", "amber_1khz")
 )
 
 
@@ -77,6 +81,8 @@ def source(ds: str, cfg) -> tuple[Path, str]:
         return cfg["h5_root"] / H5_DIRS[ds], "h5_root"
     if ds in ("rose", "rose_noise_test"):
         return cfg["rose_root"], "rose_root"
+    if ds in ("amber", "amber_1khz"):
+        return cfg["amber_root"], "amber_root"
     if ds in ("geonet_noise_test", "rocknet_noise_test"):
         return cfg["h5_root"], "h5_root"
     key = {
@@ -109,6 +115,12 @@ def iterators(ds, cfg, max_eq, max_noise, filt="bp145", evids=None):
         )
     if ds == "rose":
         return datasets.iter_rose_eq(cfg["rose_root"], max_eq, filt=f, evids=evids), iter(())
+    if ds in ("amber", "amber_1khz"):
+        r, down = cfg["amber_root"], 2 if ds == "amber_1khz" else 1
+        return (
+            datasets.iter_amber(r, "eq", max_eq, filt=f, down=down),
+            datasets.iter_amber(r, "noise", max_noise, filt=f, down=down),
+        )
     if ds == "rose_noise_test":  # the middle 60 s of each test noise window
         return iter(()), datasets.iter_rose_noise(cfg["rose_root"], max_noise, filt=f)
     if (

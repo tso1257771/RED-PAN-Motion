@@ -16,7 +16,9 @@ paths:
   geonet_source_root: "{data_root}/GeoNet_benchmark"
   # released RoSE files in SeisBench format (chunks, metadata<chunk>.csv, waveforms<chunk>.hdf5)
   rose_root: "{data_root}/RoSE"
-  # SeisBench CEED cache and the 99,998-trace CEED test list (Table V)
+  # AMBER release (metadata.csv, waveforms.hdf5; run_native.py --dataset amber)
+  amber_root: "{data_root}/AMBER"
+  # SeisBench CEED cache and the 99,998-trace CEED test list (Table III)
   ceed_cache: "{data_root}/seisbench_cache/datasets/ceed"
   ceed_test_ids: "{data_root}/ceed_test_ids_100k.npy"
   # streaming replay: EQ_Mw4_to_6.9/ and noise/sac_120s_{CWB_StrongMotion,Palert}/
