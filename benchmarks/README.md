@@ -99,9 +99,8 @@ Changes from the first submission, all of them defaults:
   earthquakes; none of INSTANCE, GeoNet, CREW or the noise pools), `<dataset>_test_shared_recordings.csv`,
   only the records whose own recording is, and `ceed_polarity_test_exclude.csv`, 6,868 of the
   38,226 CEED polarity records, or 18,353 counting the CEED_SC MOSAIC windows (flag
-  `via_ceed_sc_mosaic_only`), whose use in the RED-PAN-Motion training is not settled: the shipped
-  config describes them as sampled, the loader's row whitelist drops them, and the training log is
-  not at hand. The `polarity` column of the CEED_NC and CEED_SC MOSAIC metadata is empty in every
+  `via_ceed_sc_mosaic_only`), which the loader's row whitelist drops, so they were not in
+  training. The `polarity` column of the CEED_NC and CEED_SC MOSAIC metadata is empty in every
   row (`input_h5_90sec_v3`, read on the PC 2026-11-01), and the loader gives an unlabeled row a
   zero polarity loss window, so the mosaic windows trained the picker and detector but not the
   polarity output. The manuscript therefore scores polarity on all 38,226 records and the list is

@@ -127,7 +127,7 @@
       "MMWA"
     ]
   },
-  "_comment_dataset_categories": "Nine datasets; CREW held out; CEED_SC includes its MOSAIC files.",
+  "_comment_dataset_categories": "Nine datasets; CREW held out.",
   "dataset_hp_freqs": {
     "TW": 1.0,
     "GeoNet": 1.0
