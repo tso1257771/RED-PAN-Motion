@@ -115,11 +115,17 @@ def _picks(info: dict, p_prob: np.ndarray, s_prob: np.ndarray, edge_sec: float) 
     )
 
 
+def within(residual, tol_sec: float):
+    """Whether each residual (s) is within the tolerance. The small margin keeps a pick exactly at the
+    limit, whose residual can be stored as 0.500000000000004 s."""
+    return residual.abs() <= tol_sec + 1e-6
+
+
 def pick_f1(eq, nz, phase: str, thr: float) -> dict:
     """P or S pick F1 of one dataset from one row per record (``eq``: earthquakes, ``nz``: noise)."""
     tol = P_TOL_SEC if phase == "P" else S_TOL_SEC
     prob, res = eq[f"{phase}_pick_prob"], eq[f"{phase}_residual_sec"]
-    tp = int(((prob >= thr) & (res.abs() <= tol)).sum())
+    tp = int(((prob >= thr) & within(res, tol)).sum())
     fn = len(eq) - tp
     fp = int((nz[f"{phase}_pick_prob"] >= thr).sum()) if len(nz) else 0
     f1 = 2 * tp / (2 * tp + fp + fn) if tp else 0.0

@@ -49,6 +49,7 @@ import numpy as np
 import pandas as pd
 from rpm_bench import config, extra, stats
 from rpm_bench.constants import COMMON_THR, P_TOL_SEC as TOL_P, S_TOL_SEC as TOL_S
+from rpm_bench.picks import within
 from rpm_bench.results import (
     POOLS,
     exclusion_files,
@@ -159,8 +160,8 @@ def hits(eq, m, p, s):
         (eq.mask_mean >= m)
         & (eq.P_pick_prob >= p)
         & (eq.S_pick_prob >= s)
-        & (eq.P_residual_sec.abs() <= TOL_P)
-        & (eq.S_residual_sec.abs() <= TOL_S)
+        & within(eq.P_residual_sec, TOL_P)
+        & within(eq.S_residual_sec, TOL_S)
     )
 
 

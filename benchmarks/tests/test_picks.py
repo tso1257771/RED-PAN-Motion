@@ -105,6 +105,15 @@ def test_pick_f1_counts():
     assert none["fp"] == 0 and none["n_noise"] == 0
 
 
+def test_pick_exactly_at_the_limit_is_a_hit():
+    pick, lab = np.arange(50, 9000), np.arange(0, 8950)  # every pick 50 samples after its label
+    res = pd.Series(pick * DT - lab * DT)
+    assert (res > 0.5).any()  # the stored residual of some of them is above 0.5 s
+    eq = pd.DataFrame(dict(P_pick_prob=0.9, P_residual_sec=res))
+    assert pick_f1(eq, eq.iloc[:0], "P", 0.3)["tp"] == len(eq)
+    assert pick_f1(eq.assign(P_residual_sec=res + DT), eq.iloc[:0], "P", 0.3)["tp"] == 0
+
+
 def test_score_table3_pick_f1(tmp_path):
     cfg, res = make_tree(tmp_path)
     out = tmp_path / "t3.json"

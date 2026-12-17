@@ -56,7 +56,7 @@ import numpy as np
 import pandas as pd
 from rpm_bench import config, extra, stats
 from rpm_bench.constants import COMMON_THR, P_TOL_SEC, S_TOL_SEC
-from rpm_bench.picks import pick_f1
+from rpm_bench.picks import pick_f1, within
 from rpm_bench.results import (
     SHARED_SETS,
     exclusion_files,
@@ -110,8 +110,8 @@ def eq_hits(eq, m=COMMON_THR, pp=COMMON_THR, ss=COMMON_THR) -> pd.Series:
         (eq.mask_mean >= m)
         & (eq.P_pick_prob >= pp)
         & (eq.S_pick_prob >= ss)
-        & (eq.P_residual_sec.abs() <= P_TOL_SEC)
-        & (eq.S_residual_sec.abs() <= S_TOL_SEC)
+        & within(eq.P_residual_sec, P_TOL_SEC)
+        & within(eq.S_residual_sec, S_TOL_SEC)
     )
 
 

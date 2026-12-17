@@ -177,7 +177,10 @@ Changes from the first submission. All of them are defaults except `--edges line
   report time after the catalog P (`report_after_p`), the false triggers with the picks of one
   record within 0.5 s of each other counted once (`fp_merged`), and the fire-ASAP search with mask
   thresholds up to 0.99 (`asap_wide_grid`), since the best F1 lies at the grid's largest mask
-  threshold, 0.8. The first submission's grid outputs are kept unchanged.
+  threshold, 0.8. The first submission's grid outputs are kept unchanged. Table IV is the `cadence`
+  row of `asap_once`: each false trigger counts once, in the threshold search and in the scores.
+- **Limit of a hit.** A pick exactly at the tolerance (0.5 s for P, 1.0 s for S) is a hit
+  (`rpm_bench.picks.within`). Before December 17, 2026 rounding could make it a miss.
 - **Polarity at shifted P positions** (Table III, `polarity_position/`): the score of every model on
   a subset of the records (`score.py --query`, for example without the Northern California records
   from before 2023), and Ross et al. and

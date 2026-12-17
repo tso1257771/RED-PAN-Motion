@@ -29,6 +29,8 @@ Revision outputs (key ``revision`` of the JSON; the grid outputs above are kept 
   merged      ``fp_merged``: noise false triggers when the picks of one record that lie within
               ``MERGE_SEC`` (0.5 s) of the previous pick are one trigger (a pick that moves by
               0.01 s between windows is otherwise counted twice)
+  once        ``asap_once`` (Table IV): the fire-ASAP search with every false trigger counted once (the
+              ``merged`` count), and the scores of its point with this count
   wide grid   ``asap_wide_grid``: the fire-ASAP search with mask thresholds up to 0.99
               (``M_PROB_WIDE``), to check whether the F1 maximum lies at the edge of the grid
   cadence     at the fixed point and at each model's fire-ASAP point: predictions updated every
@@ -104,11 +106,12 @@ def epoch_seconds(times: pd.Series) -> pd.Series:
     return times.astype("datetime64[ns]").astype("int64") / 1e9
 
 
-def score(eqdf, nzdf, m_prob=M_PROB):
+def score(eqdf, nzdf, m_prob=M_PROB, once=False):
     """(earthquake station records, best-F1 record, fire-ASAP record) over the threshold grid
     (mask thresholds ``m_prob``); a record is (F1, recall, precision, mean delay, TP, FP,
     P threshold, mask threshold, min delay). The delay of a detected station record is its smallest
-    qualifying delay, as in the first submission; ``at_point`` scores the earliest report."""
+    qualifying delay, as in the first submission; ``at_point`` scores the earliest report. ``once``:
+    count each false trigger once (``merged_triggers``)."""
     total = eqdf.ID.nunique()
     eqf = eqdf[(eqdf.delay >= 0) & (eqdf.delay <= DMAX)]
     nzf = nzdf[(nzdf.delay >= 0) & (nzdf.delay <= DMAX)].copy()
@@ -125,7 +128,7 @@ def score(eqdf, nzdf, m_prob=M_PROB):
                 trg = fe.loc[fe.groupby("ID")["delay"].idxmin()] if len(fe) else fe
                 tp = len(trg)
                 fnz = nzm[nzm.delay >= dmin]
-                fp = (
+                fp = merged_triggers(fnz) if once else (
                     (
                         fnz.assign(tt=(fnz.inf_t - fnz.delay).round(2))
                         .groupby(["network", "station_id", "evid", "tt"])
@@ -180,10 +183,11 @@ def merged_triggers(n: pd.DataFrame) -> int:
     return int((new_record | (t.tt.diff() > MERGE_SEC)).sum())
 
 
-def at_point(eq, nz, total, pp, mp, dmin, step=1, phase=0) -> dict:
+def at_point(eq, nz, total, pp, mp, dmin, step=1, phase=0, once=False) -> dict:
     """Scores at one operating point, with only the windows ``k % step == phase`` (``eq``, ``nz``
     from ``prepare``; ``total``: earthquake station records). A detected record is scored at its
-    earliest report, the first window that satisfies the thresholds."""
+    earliest report, the first window that satisfies the thresholds. ``once``: F1 and precision with
+    each false trigger counted once."""
     e = eq[(eq.k % step == phase) & (eq.delay >= dmin) & (eq.delay <= DMAX)
            & (eq.P_probability >= pp) & (eq.Mask_probability >= mp)]  # fmt: skip
     trg = e.loc[e.groupby("ID")["k"].idxmin()] if len(e) else e
@@ -191,20 +195,22 @@ def at_point(eq, nz, total, pp, mp, dmin, step=1, phase=0) -> dict:
            & (nz.P_probability >= pp) & (nz.Mask_probability >= mp)]  # fmt: skip
     trig = n.assign(tt=(n.inf_t - n.delay).round(2))  # a trigger: one station record, pick time
     fp = trig.groupby(["network", "station_id", "evid", "tt"]).ngroups if len(n) else 0
+    merged = merged_triggers(n)
     tp = len(trg)
     r = tp / total
-    prec = tp / (tp + fp) if tp + fp else 0.0
+    fp_used = merged if once else fp
+    prec = tp / (tp + fp_used) if tp + fp_used else 0.0
     nan = float("nan")
     return dict(f1=2 * prec * r / (prec + r) if prec + r else 0.0, recall=r, precision=prec,
                 delay=float(trg.delay.mean()) if tp else nan,
                 report_after_p=float((trg.k * STEP - PRE_P_SEC).mean()) if tp else nan,
-                tp=tp, fp=fp, fp_merged=merged_triggers(n))  # fmt: skip
+                tp=tp, fp=fp, fp_merged=merged)  # fmt: skip
 
 
-def cadence(eq, nz, total, point, latency_ms) -> dict:
+def cadence(eq, nz, total, point, latency_ms, once=False) -> dict:
     """``at_point`` with predictions every ``interval`` s (>= the latency), averaged over phases."""
     step = max(1, math.ceil(latency_ms / 1000 / STEP - 1e-9))
-    runs = [at_point(eq, nz, total, *point, step=step, phase=ph) for ph in range(step)]
+    runs = [at_point(eq, nz, total, *point, step=step, phase=ph, once=once) for ph in range(step)]
     out = {k: float(np.nanmean([r[k] for r in runs])) for k in runs[0]}
     lat = latency_ms / 1000
     out.update(interval=step * STEP, latency=lat, delay_with_latency=out["delay"] + lat,
@@ -221,11 +227,14 @@ def revision(eq_raw, nz_raw, key, fixed, latency_ms) -> dict:
     out = {"noise_hours": hours, "n_noise": int(nz.ID.nunique())}
     _, _, asap = score(eq_raw, nz)
     _, _, wide = score(eq_raw, nz, m_prob=M_PROB_WIDE)
-    points = {"fixed": tuple(fixed), "asap": tuple(asap[6:9]), "asap_wide_grid": tuple(wide[6:9])}
+    _, _, one = score(eq_raw, nz, once=True)
+    points = {"fixed": tuple(fixed), "asap": tuple(asap[6:9]), "asap_wide_grid": tuple(wide[6:9]),
+              "asap_once": tuple(one[6:9])}  # fmt: skip
     for name, pt in points.items():
-        r = at_point(eq, nz, total, *pt)
+        once = name == "asap_once"
+        r = at_point(eq, nz, total, *pt, once=once)
         r["point"] = list(pt)
-        c = cadence(eq, nz, total, pt, latency_ms)
+        c = cadence(eq, nz, total, pt, latency_ms, once=once)
         for x in (r, c):
             x["fp_per_hour"] = x["fp"] / hours if hours else float("nan")
             x["fp_merged_per_hour"] = x["fp_merged"] / hours if hours else float("nan")
@@ -290,7 +299,7 @@ def main():
                 )
             rv = revision(eq, nz, key, args.fixed, latency[key])
             res[noise_set][key]["revision"] = rv
-            for name in ("fixed", "asap", "asap_wide_grid"):
+            for name in ("fixed", "asap", "asap_wide_grid", "asap_once"):
                 r, c = rv[name]["every_0.05s"], rv[name]["cadence"]
                 print(
                     f"{'':24s} {name:5s} @{r['point']} equal span {rv['noise_hours']:.1f} h: "

@@ -158,6 +158,17 @@ def test_merged_noise_triggers():
     assert ss.merged_triggers(n.iloc[:0]) == 0
 
 
+def test_streaming_false_trigger_counted_once_in_the_scores():
+    """One noise trigger whose pick moves by 0.01 s: two false positives, or one with ``once``."""
+    base = dict(P_probability=0.9, Mask_probability=0.9)
+    eq = pd.DataFrame([dict(ID="a", k=1, delay=0.2, **base)])
+    nz = pd.DataFrame([dict(network="N", station_id="S", evid="n", k=k, delay=0.2 + 0.05 * k,
+                            inf_t=30.2 + 0.05 * k + 0.01 * k, **base) for k in (1, 2)])  # fmt: skip
+    old, once = (ss.at_point(eq, nz, 1, 0.3, 0.3, 0.1, once=o) for o in (False, True))
+    assert (old["fp"], old["fp_merged"]) == (2, 1) == (once["fp"], once["fp_merged"])
+    assert old["precision"] == pytest.approx(1 / 3) and once["precision"] == pytest.approx(1 / 2)
+
+
 def test_table2_false_positives_on_recorded_noise():
     hit = dict(mask_mean=0.9, inside_max_P=0.9, inside_max_S=0.9)
     trig = pd.DataFrame([
