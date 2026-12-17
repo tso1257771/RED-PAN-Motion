@@ -142,7 +142,10 @@ Changes from the first submission. All of them are defaults except `--edges line
   60 s release of 2024, so Table II and Fig. 3 score only the traces whose P and S labels are both
   analyst picks (`score_table3.py` and `score_fig3.py --rose-labels manual`). Records that the
   release flags for a faulty component are left out with `--exclude`; their list is not in this
-  repository while the access to RoSE is restricted.
+  repository while the access to RoSE is restricted. The RoSE column was run on version 8
+  (10.5281/zenodo.24958794) and not again on version 9 (10.5281/zenodo.25269923), which has the same
+  test records and samples. Version 9 changed the chunks and `trace_name`: match records between the
+  versions by `trace_name_original`.
 - **RoSE test noise (`--dataset rose_noise_test`, `--rose-noise test`).** The RoSE false positives
   are counted on the noise windows of the RoSE test split, each cut to its middle 60 s. The windows
   were kept only where four pickers, the RED-PAN 60 s release of 2024 and PhaseNet+ among them, found
