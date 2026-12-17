@@ -33,27 +33,36 @@ from rpm_bench import config
 DEFAULT_RECORDS = HERE / "data" / "ceed_polarity_ud_38447.csv"
 
 
-def ross_inputs(z: np.ndarray, p: int, trace_name: str) -> np.ndarray:
+def seeded_targets(model: str, targets=None) -> list[tuple[int, object]]:
+    """(P sample in the window, seed part of the fill) for each window. Default: the three positions
+    of ``common.SHORT_POSITIONS``. The same position always has the same seed."""
+    saved = {t: j for j, t in enumerate(common.SHORT_POSITIONS[model])}
+    return [(t, saved.get(t, f"sweep{t}")) for t in (saved if targets is None else targets)]
+
+
+def ross_inputs(z: np.ndarray, p: int, trace_name: str, targets=None) -> np.ndarray:
+    windows = seeded_targets("ross", targets)
     filtered = signal.sosfilt(
         pm.ross_filter_sos("hp1", pm.ROSS_FS),
         signal.detrend(np.asarray(z, dtype=np.float64), type="linear"),
     )
-    out = np.empty((3, pm.ROSS_NPTS, 1), dtype=np.float32)
-    for j, target in enumerate(common.SHORT_POSITIONS["ross"]):
+    out = np.empty((len(windows), pm.ROSS_NPTS, 1), dtype=np.float32)
+    for j, (target, key) in enumerate(windows):
         win, _, _, _ = common.shifted_window_1d(
             filtered,
             p,
             target,
             pm.ROSS_NPTS,
-            (trace_name, "ross", j, 2),
+            (trace_name, "ross", key, 2),
         )
         out[j, :, 0] = pm.peak_normalise(win)
     return out
 
 
-def ditingmotion_inputs(z: np.ndarray, p: int, trace_name: str) -> np.ndarray:
+def ditingmotion_inputs(z: np.ndarray, p: int, trace_name: str, targets=None) -> np.ndarray:
     from obspy import Trace
 
+    windows = seeded_targets("ditingmotion", targets)
     tr = Trace(np.asarray(z, dtype=np.float64))
     tr.stats.sampling_rate = 100.0
     tr.detrend("demean")
@@ -62,14 +71,14 @@ def ditingmotion_inputs(z: np.ndarray, p: int, trace_name: str) -> np.ndarray:
     except (TypeError, ValueError):
         tr.detrend(type="constant")
     tr.taper(0.001)
-    out = np.zeros((3, pm.DT_NPTS, 2), dtype=np.float32)
-    for j, target in enumerate(common.SHORT_POSITIONS["ditingmotion"]):
+    out = np.zeros((len(windows), pm.DT_NPTS, 2), dtype=np.float32)
+    for j, (target, key) in enumerate(windows):
         win, _, _, _ = common.shifted_window_1d(
             tr.data,
             p,
             target,
             pm.DT_NPTS,
-            (trace_name, "ditingmotion", j, 2),
+            (trace_name, "ditingmotion", key, 2),
         )
         x = win.astype(np.float64)
         x -= np.mean(x)

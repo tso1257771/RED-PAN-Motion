@@ -1,7 +1,33 @@
 # First-motion polarity benchmark with shifted P arrivals
 
 This benchmark tests 38,226 distinct CEED records from 2021 to 2023 with an
-up or down first-motion label. Each record is evaluated at three prescribed P
+up or down first-motion label.
+
+## Table III of the manuscript
+
+`run_moved.py` cuts the input window so that the catalog P lies 0 to 0.5 s
+before or after its reference position, in steps of 0.1 s. The reference is
+22.5 s after the window start for the two 90 s models and the window center
+for Ross et al. and DiTingMotion. `score_moved.py` prints the table:
+
+- A model with a picker is read at its own P pick, the highest P peak within
+  0.5 s of the catalog P. The P pick and the larger of the up and down
+  probabilities must each be at least 0.3.
+- Ross et al. and DiTingMotion have no picker. Only their polarity is scored,
+  and the larger of up and down must be at least 0.3.
+- Recall is the number of records with the correct polarity over all records.
+  Precision is the same number over the records with a polarity.
+- The last three columns (precision, recall, F1) are at the P pick in the
+  window that is not moved. The classifiers receive the Edge-RED-PAN-Motion
+  picks (`run_short.py --p-from-cache`).
+
+The window that is not moved has the same fill as position 2 below. The rest of
+this page describes the earlier test at three P positions, whose programs and
+windows are used here too. It is not in the manuscript of December 2026.
+
+## The test at three P positions
+
+Each record is evaluated at three prescribed P
 positions. The saved predictions are not thresholded, so phase and polarity
 thresholds can be changed without repeating inference.
 
@@ -189,6 +215,16 @@ PyTorch. Without PyYAML, pass every path to `run_short.py` instead of
 
 ```bash
 CFG=../config.yaml
+# Table III (the files *_at_edge_pick.h5 come from the commands below)
+python run_moved.py --config $CFG --model edge_rp90 --out outputs/edge_rp90_moved.npz
+python run_moved.py --config $CFG --model redpan_motion --out outputs/redpan_motion_moved.npz
+# in the TensorFlow environment
+python run_moved.py --config $CFG --model ross --out outputs/ross_moved.npz
+python run_moved.py --config $CFG --model ditingmotion --out outputs/ditingmotion_moved.npz
+python score_moved.py --runs outputs/*_moved.npz --out results/table3.csv \
+  --at-pick outputs/ross_at_edge_pick.h5 outputs/ditingmotion_at_edge_pick.h5
+
+# The test at three P positions
 python run_dense.py --config $CFG --model edge_rp90 --batch-size 48 --out outputs/edge_rp90.h5
 python run_dense.py --config $CFG --model redpan_motion --batch-size 24 --out outputs/redpan_motion.h5
 

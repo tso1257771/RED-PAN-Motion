@@ -9,7 +9,7 @@ those of the manuscript of December 2026:
 | Table II | detection and picking, every model on six earthquake datasets | `run_native.py`, `score_table3.py` |
 | Table II, AMBER column | the same models on downhole microseismic records | `run_native.py --dataset amber`, `score_amber.py` |
 | Fig. 3 | joint recall against S-P time | `score_fig3.py`, `plot_fig3.py` |
-| Table III | first-motion polarity at shifted P positions | `polarity_position/` |
+| Table III | first-motion polarity with the P arrival moved in the input window, and at the P pick | `polarity_position/run_moved.py`, `polarity_position/score_moved.py` |
 | Table IV, upper part | latency and memory on the Jetson Nano | `scripts/benchmarks/device/` of the repository |
 | Table IV, lower part | streaming replay | `run_streaming.py`, `score_streaming.py` |
 
@@ -181,7 +181,12 @@ Changes from the first submission. All of them are defaults except `--edges line
   row of `asap_once`: each false trigger counts once, in the threshold search and in the scores.
 - **Limit of a hit.** A pick exactly at the tolerance (0.5 s for P, 1.0 s for S) is a hit
   (`rpm_bench.picks.within`). Before December 17, 2026 rounding could make it a miss.
-- **Polarity at shifted P positions** (Table III, `polarity_position/`): the score of every model on
+- **Polarity with the P arrival moved in the window** (Table III, `polarity_position/run_moved.py` and
+  `score_moved.py`): the window is cut with the catalog P 0 to 0.5 s before or after its reference
+  position. A model with a picker is read at its own P pick, and P pick and polarity each need a
+  probability of at least 0.3. Ross et al. and DiTingMotion have no picker, so only their polarity
+  counts. The last three columns are precision, recall and F1 at the P pick.
+- **Polarity at three P positions** (not in the manuscript, `polarity_position/`): the score of every model on
   a subset of the records (`score.py --query`, for example without the Northern California records
   from before 2023), and Ross et al. and
   DiTingMotion read at Edge-RED-PAN-Motion's own P picks (`run_short.py --p-from-cache`,
@@ -204,7 +209,8 @@ open('stead_heldout_evids.txt', 'w').write('\n'.join(sorted(r.stead_heldout(c)[0
 | **Table II** (six datasets, threshold 0.3, joint F1 and P and S pick F1) | `run_native.py --model X --dataset D --edges line` for X in `M` and `B`, for D in `stead geonet geonet_noise_test crew tw instance rose rose_noise_test` (`--evids stead_heldout_evids.txt` for `stead`) | `build_event_maps.py`, then `score_table3.py --pick-f1 --rose-labels manual --rose-noise test --exclude LIST` (LIST: the RoSE records left out, see above; add `overlap/` for the values without the test records in training) |
 | **Table II**, AMBER column (and the comparison at 1 kHz) | `run_native.py --model X --dataset amber --edges line` for X in `M` and `B` (`--dataset amber_1khz` for 1 kHz) | `score_amber.py` (`--datasets amber amber_1khz`) |
 | **Fig. 3** (`f1_vs_sp_time.csv`) | the Table II runs, plus `run_native.py --model X --dataset rocknet_noise_test --edges line` (the pooled noise is the noise of the Table II runs and the RockNet test noise) | `score_fig3.py --rose-labels manual --rose-noise test --exclude LIST`, then `plot_fig3.py` |
-| **Table III** (polarity at shifted P positions) | `polarity_position/`: `run_dense.py` (Edge-RED-PAN-Motion, RED-PAN-Motion) and `run_short.py` (Ross et al., DiTingMotion; also with `--p-from-cache`) | `polarity_position/score.py`, `score_at_pick.py` (`--exclude overlap/ceed_polarity_test_exclude.csv`); see `polarity_position/README.md` |
+| **Table III** (polarity with the P arrival moved in the window, and at the P pick) | `polarity_position/`: `run_moved.py --model X` for `edge_rp90`, `redpan_motion`, `ross` and `ditingmotion`; for the last three columns of the classifiers `run_dense.py --model edge_rp90` and `run_short.py --p-from-cache` | `polarity_position/score_moved.py`; see `polarity_position/README.md` |
+| Polarity at three P positions (not in the manuscript of December 2026) | `polarity_position/`: `run_dense.py` (Edge-RED-PAN-Motion, RED-PAN-Motion) and `run_short.py` (Ross et al., DiTingMotion; also with `--p-from-cache`) | `polarity_position/score.py`, `score_at_pick.py` (`--exclude overlap/ceed_polarity_test_exclude.csv`); see `polarity_position/README.md` |
 | **Table IV**, latency and memory | `scripts/benchmarks/device/` of the repository (`README.md` there) | — |
 | **Table IV**, streaming replay | `run_streaming.py --model M --mode eq` and `--mode noise` (`run_streaming_shard.py` splits a replay over several processes); `--model redpan --mode noise --noise-mask mask` for the RED-PAN noise replay with the mask | `score_streaming.py` (`--noise-subdir noise_mask` for the mask replay); `check_streaming_windows.py` counts short 60 s windows |
 | Static test of the RED-PAN models on eight test sets, and the detector-trigger count (not in the manuscript of December 2026) | `run_static.py --model M --dataset D --seed 0` for D in `ceed_nc ceed_sc crew geonet instance romplus stead_h5 tw` (GeoNet: the 2013–2014 holdout earthquakes); `run_noise.py --model M --pool P` for P in `STEAD_test GeoNet_test INSTANCE_test RockNet_test TW_test` | `build_event_maps.py`, then `score_table2.py` |
